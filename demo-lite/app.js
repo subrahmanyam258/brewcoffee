@@ -18,6 +18,7 @@
     Lite_Points_Agent: { ic: '⭐', c: 'var(--a-points)', en: 'AIS Points', th: 'คะแนน AIS', role: 'Balance, expiry, register' , pen: 'AIS Points balance, expiry and registration', pth: 'คะแนนคงเหลือ วันหมดอายุ และการลงทะเบียน' },
     Lite_Rewards_Agent: { ic: '🎁', c: 'var(--a-rewards)', en: 'Privileges', th: 'สิทธิพิเศษ', role: 'List and redeem' , pen: 'Shows privileges and redeems them with points', pth: 'แสดงสิทธิพิเศษและแลกด้วยคะแนน' },
     Lite_Roaming_Agent: { ic: '✈️', c: 'var(--a-roaming)', en: 'Roaming', th: 'โรมมิ่ง', role: 'Status, packs, activate' , pen: 'Roaming status and packages for your trip', pth: 'สถานะโรมมิ่งและแพ็กเกจสำหรับการเดินทาง' },
+    Lite_Entertainment_Agent: { ic: '🎬', c: 'var(--a-ent)', en: 'Entertainment', th: 'ความบันเทิง', role: 'AIS PLAY packages, subscribe', pen: 'AIS PLAY packages and streaming apps', pth: 'แพ็กเกจ AIS PLAY และแอปสตรีมมิ่ง' },
     Collection_Survey_Agent: { ic: '📝', c: 'var(--a-survey)', en: 'Survey', th: 'แบบสอบถาม', role: '1 to 5 rating' , pen: 'Asks for your 1 to 5 rating', pth: 'ขอคะแนนความพึงพอใจ 1 ถึง 5' },
   };
   const TOPIC = { billing: { ic: '💳', en: 'Billing FAQ', th: 'FAQ ค่าบริการ' }, points: { ic: '⭐', en: 'Points FAQ', th: 'FAQ คะแนน' }, roaming: { ic: '✈️', en: 'Roaming FAQ', th: 'FAQ โรมมิ่ง' } };
@@ -276,6 +277,47 @@
 
   // ── cards drawn around the agents' replies ───────────────────────────────
   function profile() { return PROFILES[st.profile] || PROFILES[st.scenario.profile]; }
+  // Entertainment offer: package card when Ari recommends or compares, Yes/No on the read-back, celebration on activation.
+  const ENT = [
+    { k: 'PLAY ASIAN', ic: '🎎', apps: 'iQIYI · Viu · WeTV', m: 159, vat: '170.13', yr: { en: 'or ฿999 a year (save ฿909)', th: 'หรือรายปี ฿999 (ประหยัด ฿909)' } },
+    { k: 'PLAY PREMIUM PLUS', ic: '🎬', apps: 'HBO Max · Prime Video · iQIYI · Viu · WeTV · 25 channels', m: 299, vat: '319.93' },
+    { k: 'PLAY ULTIMATE', ic: '👑', apps: 'Netflix Premium · HBO Max Ultimate · Disney+ Premium · iQIYI · Viu · WeTV', m: 999, vat: '1,068.93' },
+  ];
+  let entShown = '', entDone = false;
+  // The roaming tile becomes the entertainment tile while this offer runs (reset on every new run).
+  function entTile(th) { $('tRoam').querySelector('.ti').textContent = '🎬'; $('tRoamL').textContent = th ? 'ความบันเทิง' : 'Entertainment'; }
+  function entertainment(text, th) {
+    const named = ENT.filter((p) => new RegExp(p.k.replace(/ /g, '\\s*'), 'i').test(text));
+    const rec = named[0] ? named[0].k : '';
+    if (!entDone && /(now active|is active|is now on|activated|เปิดใช้งานแล้ว|สมัคร.{0,20}เรียบร้อย|เรียบร้อยแล้ว)/i.test(text)) {
+      entDone = true; signal('🎉 Subscribed'); ari('happy', sayL('done'), 2800); confetti?.();
+      const p = ENT.find((x) => x.k === rec) || ENT.find((x) => x.k === entShown);
+      addCard(`<div class="ent-done"><span class="pd-check">✓</span><div><b>${p ? esc(p.k) : (th ? 'แพ็กเกจความบันเทิง' : 'Entertainment package')} ${th ? 'เปิดใช้งานแล้ว' : 'is active'}</b><small>${th ? 'SMS ยืนยันกำลังส่งไป · แสดงในบิล AIS รอบถัดไป' : 'Confirmation SMS on its way · on your next AIS bill'}</small></div></div>`);
+      entTile(th); tile('tRoam', p ? p.k : (th ? 'สมัครแล้ว' : 'Subscribed'), th ? 'เปิดใช้งานแล้ว' : 'Active', 'good');
+      return '';
+    }
+    if (/(confirm|shall i (go ahead|activate|subscribe)|ready to subscribe|ยืนยัน)/i.test(text) && (rec || entShown)) {
+      chips(th ? ['ใช่ ยืนยันค่ะ', 'ขอแบบถูกกว่านี้', 'ไว้ก่อนค่ะ'] : ['Yes, confirm', 'Something cheaper', 'Not now']);
+      return '';
+    }
+    if (!rec && !entShown) {
+      chips(th ? ['ซีรีส์เกาหลีกับจีน', 'หนังฮอลลีวูด', 'ดูกับครอบครัว', 'ดูทุกแนว'] : ['Korean and Chinese series', 'Hollywood movies', 'Family and kids', 'A bit of everything']);
+      return '';
+    }
+    if (rec && rec !== entShown) {
+      entShown = rec;
+      const c = addCard(`<h4>🎬 ${th ? 'แพ็กเกจความบันเทิง AIS PLAY' : 'AIS PLAY entertainment packages'}</h4><div class="ent">${ENT.map((p) => `
+        <div class="ent-row${p.k === rec ? ' rec' : ''}">${p.k === rec ? `<span class="rpk-badge">⭐ ${th ? 'แนะนำสำหรับคุณ' : 'Picked for you'}</span>` : ''}
+          <div class="ent-main"><span class="ent-ic">${p.ic}</span><div class="ent-info"><b>${p.k}</b><small>${p.apps}</small></div><div class="ent-price">฿${p.m}<small>/${th ? 'เดือน' : 'mo'}</small></div></div>
+          <div class="ent-foot"><small>${th ? `รวม VAT ฿${p.vat}` : `฿${p.vat} incl. VAT`}${p.yr ? ' · ' + p.yr[th ? 'th' : 'en'] : ''}</small><button class="ent-pick" data-k="${p.k}">${th ? 'เลือก' : 'Choose'}</button></div>
+        </div>`).join('')}</div>`);
+      c.classList.add('packcard');
+      c.querySelectorAll('.ent-pick').forEach((b) => (b.onclick = () => { c.querySelectorAll('.ent-pick').forEach((x) => (x.disabled = true)); b.closest('.ent-row').classList.add('sel'); send(th ? `ขอสมัคร ${b.dataset.k} ค่ะ` : `I'll take ${b.dataset.k}`); }));
+      entTile(th); tile('tRoam', rec, th ? 'แนะนำสำหรับคุณ' : 'Recommended for you', '');
+    }
+    return '';
+  }
+
   function afterBot(text, agent) {
     const p = profile(), th = curLang === 'th', low = text.toLowerCase();
     // A reply can carry two FAQ answers back to back, so tag every one found, in order.
@@ -284,6 +326,7 @@
     if (hits.length) {
       return hits.map((faq) => { faqs++; const tp = TOPIC[faq.topic]; signal(`${tp.ic} ${tp.en} · ${faq.id}`); return `<span class="faqtag">${tp.ic} ${th ? tp.th : tp.en} · ${esc(th ? faq.title[1] : faq.title[0])} · KB ${faq.id}</span>`; }).join(' ');
     }
+    if (agent === 'Lite_Entertainment_Agent') return entertainment(text, th);
     if (agent === 'Lite_Bill_Agent' && /(ending in|ลงท้ายด้วย)/.test(text)) {
       addCard(`<h4>${th ? 'ยอดค้างชำระ' : 'Amount overdue'}</h4><div class="bill-amt">฿${p.amount}</div><div class="bill-row"><span>${th ? 'เบอร์' : 'Line'} •••• ${p.line}</span><span>${th ? 'ครบกำหนด' : 'Due'} ${p.due}</span></div><div class="bill-row"><span>3BB Fibre</span><span class="status">${th ? 'เลยกำหนด' : 'Overdue'}</span></div>`);
       signal('🛡️ Amount protected from barge-in');
@@ -645,7 +688,7 @@
 
   async function run(fromSms) {
     const token = ++runToken;
-    ended = false; endTimer = null; pickedDate = null; seen = new Set(); used = new Set(); curAgent = null; turns = 0; faqs = 0; sentAt = 0; lastBotAt = 0; queue = Promise.resolve();
+    ended = false; endTimer = null; pickedDate = null; entShown = ''; entDone = false; $('tRoam').querySelector('.ti').textContent = '✈️'; seen = new Set(); used = new Set(); curAgent = null; turns = 0; faqs = 0; sentAt = 0; lastBotAt = 0; queue = Promise.resolve();
     await teardown();
     const s = st.scenario, p = profile(), entry = st.entryOverride || s.entry;
     curLang = st.lang; renderPanel();

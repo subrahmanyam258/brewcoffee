@@ -137,6 +137,23 @@ window.LITE_SCENARIOS = [
     ],
   },
 
+  {
+    id: 's5',
+    title: { en: '🎬 Serenade · entertainment offer · pick and subscribe', th: '🎬 Serenade · ข้อเสนอความบันเทิง · เลือกและสมัคร' },
+    profile: 'nawaporn', entry: 'ott_offer', lang: 'en',
+    shows: ['One-prompt specialist', 'Streaming-habit opener', 'Package card', 'Any package question', 'Upgrade / downgrade', 'Yearly saving', 'Read-back with VAT and renewal', 'Subscribed'],
+    pitch: 'A Serenade Platinum customer who streams a lot is welcomed with the AIS PLAY entertainment packages. One specialist agent, driven by a single prompt that holds the whole catalog, finds what she watches, recommends a package, answers any question about any package, moves her up or down until it fits, reads back the price with VAT and the renewal, and subscribes her.',
+    lines: [
+      { text: 'Mostly Korean series, and some Hollywood movies', note: 'Ari recommends a package for that mix; the package card appears' },
+      { text: 'What is the difference between PREMIUM PLUS and ULTIMATE?', note: 'Any package question, answered from the prompt' },
+      { text: 'I already pay for Netflix Premium', note: 'Ari reframes ULTIMATE as one bill for Netflix and five more apps' },
+      { text: 'That is too expensive for me', note: 'Ari steps down and offers the cheaper fit' },
+      { text: 'Is there a yearly plan?', note: 'Yearly saving on PLAY ASIAN' },
+      { text: "OK, I'll take PREMIUM PLUS monthly", note: 'Ari reads back price with VAT, billing and renewal (or tap Choose on the card)' },
+      { text: 'Yes, confirm', note: 'Subscribed: confirmation SMS and how to start watching' },
+    ],
+  },
+
   // ── Voice calls (dial 2015009). In the web app these run as a chat dry run of the same call:
   // the same agents and lines, with the phone showing the call. 🎙 marks the barge-in moments.
   {

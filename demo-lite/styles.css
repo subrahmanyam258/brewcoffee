@@ -3,7 +3,7 @@
   --green: #7ab800; --green-d: #5c8c00; --teal: #00444d; --teal-2: #006d75; --ink: #142026; --mut: #5b6b72;
   --bg: #eef3f1; --card: #fff; --line: #dbe4e1; --me: #e6f4cc; --bot: #fff;
   --a-welcome: #7ab800; --a-inbound: #0ea5e9; --a-bill: #f59e0b; --a-super: #64748b; --a-points: #eab308;
-  --a-rewards: #ec4899; --a-roaming: #6366f1; --a-survey: #14b8a6;
+  --a-rewards: #ec4899; --a-roaming: #6366f1; --a-ent: #e11d48; --a-survey: #14b8a6;
   font-family: 'Sarabun', 'Kanit', system-ui, sans-serif;
 }
 * { box-sizing: border-box; }
@@ -766,3 +766,19 @@ body.bar-collapsed { --barh: 0px; }
   .phone, .phone.live-call, .phone.webview { width: 290px; height: 570px; }
   .stage.with-phone .mascot { right: calc(var(--edge) + 500px + 290px + 14px); }
 }
+
+/* Entertainment offer: AIS PLAY package card */
+.ent { display: grid; gap: 8px; }
+.ent-row { position: relative; border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; background: #fff; transition: border-color .2s, box-shadow .2s; }
+.ent-row.rec { border-color: #fb7185; box-shadow: 0 8px 20px rgba(225,29,72,.16); background: linear-gradient(120deg, #fff1f2, #fff 60%); padding-top: 16px; }
+.ent-row.rec .rpk-badge { background: #e11d48; box-shadow: 0 4px 10px rgba(225,29,72,.3); }
+.ent-row.sel { border-color: var(--green); }
+.ent-main { display: flex; align-items: center; gap: 10px; }
+.ent-ic { width: 44px; height: 44px; flex: none; border-radius: 12px; display: grid; place-items: center; font-size: 22px; background: #fff1f2; }
+.ent-info { flex: 1; min-width: 0; display: flex; flex-direction: column; } .ent-info b { font: 600 15px Kanit; color: var(--teal); } .ent-info small { color: var(--mut); font-size: 12px; }
+.ent-price { font: 700 19px Kanit; color: #be123c; white-space: nowrap; } .ent-price small { font-size: 12px; font-weight: 500; color: var(--mut); }
+.ent-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; } .ent-foot small { color: var(--mut); font-size: 12px; }
+.ent-pick { flex: none; border: 0; border-radius: 10px; padding: 6px 14px; font: 600 13px Kanit; cursor: pointer; background: #e11d48; color: #fff; box-shadow: 0 6px 12px rgba(225,29,72,.25); }
+.ent-row.rec .ent-pick { background: var(--green); box-shadow: 0 6px 14px rgba(122,184,0,.35); }
+.ent-pick:disabled { opacity: .5; cursor: default; }
+.ent-done { display: flex; align-items: center; gap: 10px; } .ent-done b { display: block; font: 600 15px Kanit; color: var(--teal); } .ent-done small { color: var(--mut); font-size: 12px; }
