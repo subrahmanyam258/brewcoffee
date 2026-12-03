@@ -13,7 +13,7 @@ window.LITE_PROFILES = {
       deadline_en: '31 December 2026', deadline_th: '31 ธันวาคม 2569',
       bill_avg_en: '1,690 baht', bill_avg_th: '1,690 บาท', points_after_burger: '2,081', points_after_pie: '2,321',
       points_balance: '2,450', points_expiring: '500',
-      serenade_tier: 'Gold', privilege_code: 'mcd_pie', coffee_code: 'sbux', goal_code: 'central500',
+      ott_note: 'Postpaid 4 years. Watches Korean and Chinese dramas on his phone at night. Careful with spending.', serenade_tier: 'Gold', privilege_code: 'mcd_pie', coffee_code: 'sbux', goal_code: 'central500',
     },
     // Long texts stay in the page (the agents build them from the short codes above; the SDK token has a 4 KB budget).
     texts: { bill_reason_en: 'higher home-internet use and roaming charges from your recent trip to Japan', bill_reason_th: 'การใช้อินเทอร์เน็ตบ้านที่มากขึ้น และค่าโรมมิ่งจากการเดินทางไปญี่ปุ่นครั้งล่าสุด', coffee_brand: 'Starbucks', coffee_offer_en: 'a free hot or iced Americano at Starbucks, Suvarnabhumi Airport (4th floor) or Phuket Airport', coffee_offer_th: 'อเมริกาโน่ร้อนหรือเย็น 1 แก้ว ที่ Starbucks สนามบินสุวรรณภูมิ (ชั้น 4) หรือสนามบินภูเก็ต', points_goal_en: 'a 500 baht Central gift voucher', points_goal_th: 'บัตรกำนัล Central มูลค่า 500 บาท', extra_data_price_en: '59 baht a month', extra_data_price_th: '59 บาทต่อเดือน', airport_reward_en: "You may also have an airport reward: at McDonald's, Suvarnabhumi Airport, Serenade Gold members like you can claim a free pie (pineapple or corn). The e-coupon is ready in your myAIS app.", airport_reward_th: "คุณอาจมีสิทธิ์รับรางวัลที่สนามบินด้วยค่ะ ที่ McDonald's สนามบินสุวรรณภูมิ สมาชิก Serenade Gold รับพายฟรี 1 ชิ้น (สับปะรดหรือข้าวโพด) รับคูปองได้ในแอป myAIS ค่ะ", privilege_brand: "McDonald's", privilege_offer_en: "a free pineapple or corn pie at McDonald's, Suvarnabhumi, Don Mueang or Chiang Mai Airport", privilege_offer_th: "พายฟรี 1 ชิ้น (สับปะรดหรือข้าวโพด) ที่ McDonald's สนามบินสุวรรณภูมิ ดอนเมือง หรือเชียงใหม่" },
@@ -43,7 +43,7 @@ window.LITE_PROFILES = {
       line_last4: '7781', line_last4_spoken: '7 7 8 1',
       deadline_en: '31 December 2026', deadline_th: '31 ธันวาคม 2569',
       bill_avg_en: '620 baht', bill_avg_th: '620 บาท', points_after_burger: '911', points_after_pie: '1,151',
-      serenade_tier: 'Classic', privilege_code: 'kfc', coffee_code: 'sbux', goal_code: 'playbox',
+      ott_note: 'Postpaid 1 year. Watches Hollywood movies and Amazon originals at weekends. Pays for no streaming app.', serenade_tier: 'Classic', privilege_code: 'kfc', coffee_code: 'sbux', goal_code: 'playbox',
     },
     // Long texts stay in the page (the agents build them from the short codes above; the SDK token has a 4 KB budget).
     texts: { bill_reason_en: 'higher home-internet use and roaming charges from your recent trip to Japan', bill_reason_th: 'การใช้อินเทอร์เน็ตบ้านที่มากขึ้น และค่าโรมมิ่งจากการเดินทางไปญี่ปุ่นครั้งล่าสุด', coffee_brand: 'Starbucks', coffee_offer_en: 'a free hot or iced Americano at Starbucks, Suvarnabhumi Airport (4th floor) or Phuket Airport', coffee_offer_th: 'อเมริกาโน่ร้อนหรือเย็น 1 แก้ว ที่ Starbucks สนามบินสุวรรณภูมิ (ชั้น 4) หรือสนามบินภูเก็ต', points_goal_en: 'a free month of AIS Playbox', points_goal_th: 'สิทธิ์ดู AIS Playbox ฟรี 1 เดือน', extra_data_price_en: '59 baht a month', extra_data_price_th: '59 บาทต่อเดือน', airport_reward_en: "You may also have an airport reward: at McDonald's, Suvarnabhumi Airport, you can redeem 369 AIS Points for a burger and a 32 oz drink, or 129 points for a pie. You have 1,280 points. Would you like to redeem one?", airport_reward_th: "คุณอาจมีสิทธิ์รับรางวัลที่สนามบินด้วยค่ะ ที่ McDonald's สนามบินสุวรรณภูมิ ใช้ 369 คะแนนแลกเบอร์เกอร์พร้อมเครื่องดื่ม 32 ออนซ์ หรือ 129 คะแนนแลกพาย 1 ชิ้น ตอนนี้คุณมี 1,280 คะแนน สนใจแลกไหมคะ", privilege_brand: 'KFC', privilege_offer_en: 'a free hot or iced drink at KFC, Suvarnabhumi Airport', privilege_offer_th: 'เครื่องดื่มร้อนหรือเย็นฟรี 1 แก้วที่ KFC สนามบินสุวรรณภูมิ' },
@@ -230,6 +230,36 @@ window.LITE_SCENARIOS = [
       { text: 'Is there a contract?', note: '999 a month for 12 months; postpaid customers only' },
       { text: "OK, let's do PLAY ULTIMATE", note: 'Read-back with VAT (or tap Choose)' },
       { text: 'Yes, go ahead', note: 'Subscribed' },
+    ],
+  },
+
+  {
+    id: 's9',
+    title: { en: '🎎 Serenade · K-drama on a budget · PLAY ASIAN yearly (Thai)', th: '🎎 Serenade · ซีรีส์เอเชีย งบจำกัด · PLAY ASIAN รายปี' },
+    profile: 'somchai', entry: 'ott_offer', lang: 'th',
+    shows: ['Thai throughout', 'Budget objection', 'Cheapest package', 'Yearly about 83 baht a month', 'Paid once, renews yearly', 'Subscribed'],
+    pitch: 'A careful-spending Serenade Gold customer who watches Korean and Chinese dramas. Ari recommends PLAY ASIAN, meets the price objection with the yearly plan rather than an invented discount, and says clearly that it is paid once a year.',
+    lines: [
+      { text: 'ชอบดูซีรีส์เกาหลีกับจีนครับ', note: 'Ari recommends PLAY ASIAN; the AIS PLAY card appears' },
+      { text: 'แพงไปหน่อยครับ มีถูกกว่านี้ไหม', note: 'Cheapest package already: Ari offers the yearly plan' },
+      { text: 'รายปีจ่ายครั้งเดียวใช่ไหมครับ', note: 'Paid once a year, renews yearly' },
+      { text: 'เอา PLAY ASIAN รายปีครับ', note: 'Read-back with VAT (or tap เลือก)' },
+      { text: 'ยืนยันครับ', note: 'Subscribed' },
+    ],
+  },
+
+  {
+    id: 's10',
+    title: { en: '📦 Serenade · Amazon originals · Prime Video app', th: '📦 Serenade · ออริจินัลของ Amazon · แอป Prime Video' },
+    profile: 'daniel', entry: 'ott_offer', lang: 'en',
+    shows: ['Single-app sale', 'App card instead of package card', 'First-time offer', 'One cross-sell, then dropped', 'VAT included', 'Subscribed'],
+    pitch: 'A Serenade Classic customer who only wants Amazon originals. Ari sells the Prime Video app on the AIS bill with its first-time offer, mentions PLAY PREMIUM PLUS once, and drops it when he says no.',
+    lines: [
+      { text: 'Mostly Hollywood movies, especially Amazon originals', note: 'Ari recommends Prime Video; the app card appears' },
+      { text: 'How much is Prime Video on its own?', note: '149 a month VAT included; first 3 months 149 in total; yearly 999' },
+      { text: 'What would PREMIUM PLUS add?', note: 'One cross-sell: HBO Max, three Asian apps, 25 channels' },
+      { text: 'Just Prime Video for now', note: 'Ari respects it and reads back Prime Video' },
+      { text: 'Yes, confirm', note: 'Subscribed' },
     ],
   },
 

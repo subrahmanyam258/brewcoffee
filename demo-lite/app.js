@@ -49,7 +49,12 @@
   $('ctlScenario').onchange = (e) => { st.scenario = SCEN[+e.target.value]; st.lang = st.scenario.lang; st.profile = st.scenario.profile; $('ctlProfile').value = st.profile; st.entryOverride = null; syncSeg(); renderPanel(); };
   Object.entries(PROFILES).forEach(([k, p]) => { const o = document.createElement('option'); o.value = k; o.textContent = p.label; $('ctlProfile').appendChild(o); });
   $('ctlProfile').value = st.profile;
-  $('ctlProfile').onchange = (e) => { st.profile = e.target.value; };
+  // In an entertainment (Serenade) scenario each customer has their own script: picking a customer loads it.
+  $('ctlProfile').onchange = (e) => {
+    st.profile = e.target.value;
+    const sc = st.scenario && st.scenario.entry === 'ott_offer' && SCEN.find((x) => x.entry === 'ott_offer' && x.profile === st.profile);
+    if (sc && sc !== st.scenario) { st.scenario = sc; st.lang = sc.lang; $('ctlScenario').value = SCEN.indexOf(sc); st.entryOverride = null; syncSeg(); renderPanel(); }
+  };
   document.querySelectorAll('#ctlLang button').forEach((b) => (b.onclick = () => { st.lang = b.dataset.v; syncSeg(); }));
   function syncSeg() { document.querySelectorAll('#ctlLang button').forEach((b) => b.classList.toggle('on', b.dataset.v === st.lang)); }
   $('btnStart').onclick = () => { autoOn = false; run(); };
