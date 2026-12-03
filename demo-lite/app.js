@@ -300,7 +300,7 @@
     c.querySelectorAll('.ent-pick').forEach((b) => (b.onclick = () => { c.querySelectorAll('.ent-pick').forEach((x) => (x.disabled = true)); b.closest('.ent-row').classList.add('sel'); send(th ? `ขอสมัคร ${b.dataset.k} ค่ะ` : `I'll take ${b.dataset.k}`); }));
   }
   function entertainment(text, th) {
-    const named = ENT.filter((p) => new RegExp(p.k.replace(/ /g, '\\s*'), 'i').test(text));
+    const named = ENT.map((p) => ({ ...p, at: text.search(new RegExp(p.k.replace(/ /g, '\\s*'), 'i')) })).filter((p) => p.at >= 0).sort((x, y) => x.at - y.at); // first named = Ari's pick
     const apps = APPS.filter((p) => p.rx.test(text));
     const rec = named[0] ? named[0].k : '';
     if (!entDone && /(now active|is active|is now on|activated|all set|เปิดใช้งานแล้ว|สมัครสำเร็จ|สำเร็จแล้ว|สมัคร.{0,20}เรียบร้อย|เรียบร้อยแล้ว)/i.test(text)) {
