@@ -310,7 +310,6 @@
     { g: 'Netflix', k: 'Netflix Premium', rx: /Netflix\s*Premium/i, ic: '🍿', d: X('4K · 4 devices', '4K · 4 อุปกรณ์'), p: '฿419', per: X('/mo', '/เดือน'), n: X('฿448.33 incl. VAT · postpaid', 'รวม VAT ฿448.33 · รายเดือน') },
   ];
   const GROUP = { play: X('🎬 AIS PLAY packages', '🎬 แพ็กเกจ AIS PLAY'), 'Disney+': X('🏰 Disney+ on your AIS bill', '🏰 Disney+ ผ่านบิล AIS'), 'HBO Max': X('🎞 HBO Max on your AIS bill', '🎞 HBO Max ผ่านบิล AIS'), 'Prime Video': X('📦 Prime Video on your AIS bill', '📦 Prime Video ผ่านบิล AIS'), Netflix: X('🍿 Netflix on your AIS bill', '🍿 Netflix ผ่านบิล AIS') };
-  const GRX = { 'Disney+': /disney/i, 'HBO Max': /HBO/i, 'Prime Video': /Prime\s*Video/i, Netflix: /Netflix/i };
   let entShown = '', entDone = false, entCards = {};
   // The roaming tile becomes the entertainment tile while this offer runs (reset on every new run).
   function entTile(th) { $('tRoam').querySelector('.ti').textContent = '🎬'; $('tRoamL').textContent = th ? 'ความบันเทิง' : 'Entertainment'; }
@@ -335,8 +334,18 @@
   function entertainment(text, th) {
     // Everything Ari names, in the order named. AIS PLAY packages win over the apps they contain.
     const named = CAT.map((p) => ({ p, at: text.search(p.rx) })).filter((x) => x.at >= 0).sort((a, b) => a.at - b.at).map((x) => x.p);
-    const plays = named.filter((p) => p.g === 'play'), apps = named.filter((p) => p.g !== 'play');
+    // An app counts only when Ari prices it (a number within the next 120 characters): the greeting lists
+    // the apps, and "you already pay for Netflix Premium" names one, without offering it.
+    const at = named.map((p) => text.search(p.rx));
+    const priced = (p) => { const i = text.search(p.rx), nx = at.find((x) => x > i); return i >= 0 && /\d[\d,.]*\s*(baht|บาท)|฿\s*\d/i.test(text.slice(i, Math.min(i + 120, nx ?? Infinity))); };
+    const plays = named.filter((p) => p.g === 'play'), apps = named.filter((p) => p.g !== 'play' && priced(p));
     const pick = (plays[0] || apps[0] || {}).k || '';
+    const show = () => {
+      if (!pick || pick === entShown) return;
+      entShown = pick; entTile(th); tile('tRoam', pick, th ? 'แนะนำสำหรับคุณ' : 'Recommended for you', '');
+      if (plays.length) entCard('play', plays, pick, th);
+      else entCard(apps[0].g, apps.filter((p) => p.g === apps[0].g), pick, th);
+    };
     if (!entDone && /(now active|is active|is now on|activated|all set|เปิดใช้งานแล้ว|สมัครสำเร็จ|สำเร็จแล้ว|สมัคร.{0,20}เรียบร้อย|เรียบร้อยแล้ว)/i.test(text)) {
       entDone = true; $('chips').innerHTML = ''; signal('🎉 Subscribed'); ari('happy', sayL('done'), 2800); confetti?.();
       const k = pick || entShown, yearly = /(yearly|annual|a year|รายปี)/i.test(text);
@@ -345,22 +354,17 @@
       return '';
     }
     if (/(confirm|shall i (go ahead|activate|subscribe)|ready to subscribe|ยืนยัน)/i.test(text) && (pick || entShown)) {
+      show(); // a read-back moves the highlight to the product being confirmed
       chips(th ? ['ใช่ ยืนยันค่ะ', 'ขอแบบถูกกว่านี้', 'ไว้ก่อนค่ะ'] : ['Yes, confirm', 'Something cheaper', 'Not now']);
       return '';
     }
     if (!pick) {
-      const g = Object.keys(GRX).find((x) => GRX[x].test(text));
-      if (g && !entCards[g]) { entTile(th); entCard(g, CAT.filter((p) => p.g === g), '', th); $('chips').innerHTML = ''; }
-      else if (!entShown && !Object.keys(entCards).length) chips(th ? ['ซีรีส์เกาหลีกับจีน', 'หนังฮอลลีวูด', 'กีฬาสด', 'ดูกับครอบครัว'] : ['Korean and Chinese series', 'Hollywood movies', 'Live sports', 'Family and kids']);
+      if (!entShown && !Object.keys(entCards).length) chips(th ? ['ซีรีส์เกาหลีกับจีน', 'หนังฮอลลีวูด', 'กีฬาสด', 'ดูกับครอบครัว'] : ['Korean and Chinese series', 'Hollywood movies', 'Live sports', 'Family and kids']);
       else $('chips').innerHTML = '';
       return '';
     }
     $('chips').innerHTML = '';
-    if (pick !== entShown) {
-      entShown = pick; entTile(th); tile('tRoam', pick, th ? 'แนะนำสำหรับคุณ' : 'Recommended for you', '');
-      if (plays.length) entCard('play', plays, pick, th);
-      else entCard(apps[0].g, apps.filter((p) => p.g === apps[0].g), pick, th);
-    }
+    show();
     return '';
   }
 
