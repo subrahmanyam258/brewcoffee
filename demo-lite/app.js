@@ -277,43 +277,66 @@
 
   // ── cards drawn around the agents' replies ───────────────────────────────
   function profile() { return PROFILES[st.profile] || PROFILES[st.scenario.profile]; }
-  // Entertainment offer: package card when Ari recommends or compares, Yes/No on the read-back, celebration on activation.
+  // Entertainment offer: one package card that follows Ari's pick, an app card for Disney+ / Netflix,
+  // Yes/No on the read-back, and a celebration when the subscription is active.
   const ENT = [
     { k: 'PLAY ASIAN', ic: '🎎', apps: 'iQIYI · Viu · WeTV', m: 159, vat: '170.13', yr: { en: 'or ฿999 a year (save ฿909)', th: 'หรือรายปี ฿999 (ประหยัด ฿909)' } },
     { k: 'PLAY PREMIUM PLUS', ic: '🎬', apps: 'HBO Max · Prime Video · iQIYI · Viu · WeTV · 25 channels', m: 299, vat: '319.93' },
     { k: 'PLAY ULTIMATE', ic: '👑', apps: 'Netflix Premium · HBO Max Ultimate · Disney+ Premium · iQIYI · Viu · WeTV', m: 999, vat: '1,068.93' },
   ];
-  let entShown = '', entDone = false;
+  const APPS = [
+    { k: 'Disney+ Standard', rx: /disney\+?\s*standard/i, ic: '🏰', m: 199, vat: '212.93', yr: { en: 'or ฿1,590 a year (save ฿798)', th: 'หรือรายปี ฿1,590 (ประหยัด ฿798)' } },
+    { k: 'Disney+ Premium', rx: /disney\+?\s*premium/i, ic: '🏰', m: 289, vat: '309.23', yr: { en: 'or ฿2,290 a year (save ฿1,178)', th: 'หรือรายปี ฿2,290 (ประหยัด ฿1,178)' } },
+  ];
+  let entShown = '', entDone = false, entCard = null, appShown = false;
   // The roaming tile becomes the entertainment tile while this offer runs (reset on every new run).
   function entTile(th) { $('tRoam').querySelector('.ti').textContent = '🎬'; $('tRoamL').textContent = th ? 'ความบันเทิง' : 'Entertainment'; }
+  function entRow(p, rec, th) {
+    return `<div class="ent-row${p.k === rec ? ' rec' : ''}" data-k="${p.k}"><span class="rpk-badge">⭐ ${th ? 'แนะนำสำหรับคุณ' : 'Picked for you'}</span>
+      <div class="ent-main"><span class="ent-ic">${p.ic}</span><div class="ent-info"><b>${p.k}</b><small>${p.apps || (th ? 'แอปสตรีมมิ่ง · ชำระผ่านบิล AIS' : 'Streaming app · billed to AIS')}</small></div><div class="ent-price">฿${p.m}<small>/${th ? 'เดือน' : 'mo'}</small></div></div>
+      <div class="ent-foot"><small>${th ? `รวม VAT ฿${p.vat}` : `฿${p.vat} incl. VAT`}${p.yr ? ' · ' + p.yr[th ? 'th' : 'en'] : ''}</small><button class="ent-pick" data-k="${p.k}">${th ? 'เลือก' : 'Choose'}</button></div></div>`;
+  }
+  function entWire(c, th) {
+    c.querySelectorAll('.ent-pick').forEach((b) => (b.onclick = () => { c.querySelectorAll('.ent-pick').forEach((x) => (x.disabled = true)); b.closest('.ent-row').classList.add('sel'); send(th ? `ขอสมัคร ${b.dataset.k} ค่ะ` : `I'll take ${b.dataset.k}`); }));
+  }
   function entertainment(text, th) {
     const named = ENT.filter((p) => new RegExp(p.k.replace(/ /g, '\\s*'), 'i').test(text));
+    const apps = APPS.filter((p) => p.rx.test(text));
     const rec = named[0] ? named[0].k : '';
-    if (!entDone && /(now active|is active|is now on|activated|เปิดใช้งานแล้ว|สมัคร.{0,20}เรียบร้อย|เรียบร้อยแล้ว)/i.test(text)) {
-      entDone = true; signal('🎉 Subscribed'); ari('happy', sayL('done'), 2800); confetti?.();
-      const p = ENT.find((x) => x.k === rec) || ENT.find((x) => x.k === entShown);
-      addCard(`<div class="ent-done"><span class="pd-check">✓</span><div><b>${p ? esc(p.k) : (th ? 'แพ็กเกจความบันเทิง' : 'Entertainment package')} ${th ? 'เปิดใช้งานแล้ว' : 'is active'}</b><small>${th ? 'SMS ยืนยันกำลังส่งไป · แสดงในบิล AIS รอบถัดไป' : 'Confirmation SMS on its way · on your next AIS bill'}</small></div></div>`);
+    if (!entDone && /(now active|is active|is now on|activated|all set|เปิดใช้งานแล้ว|สมัครสำเร็จ|สำเร็จแล้ว|สมัคร.{0,20}เรียบร้อย|เรียบร้อยแล้ว)/i.test(text)) {
+      entDone = true; $('chips').innerHTML = ''; signal('🎉 Subscribed'); ari('happy', sayL('done'), 2800); confetti?.();
+      const p = ENT.find((x) => x.k === rec) || APPS.find((x) => x.rx.test(text)) || ENT.find((x) => x.k === entShown);
+      const yearly = /(yearly|annual|a year|รายปี)/i.test(text);
+      addCard(`<div class="ent-done"><span class="pd-check">✓</span><div><b>${p ? esc(p.k) : (th ? 'แพ็กเกจความบันเทิง' : 'Entertainment package')}${yearly ? (th ? ' รายปี' : ' yearly') : ''} ${th ? 'เปิดใช้งานแล้ว' : 'is active'}</b><small>${th ? 'SMS ยืนยันกำลังส่งไป · แสดงในบิล AIS รอบถัดไป' : 'Confirmation SMS on its way · on your next AIS bill'}</small></div></div>`);
       entTile(th); tile('tRoam', p ? p.k : (th ? 'สมัครแล้ว' : 'Subscribed'), th ? 'เปิดใช้งานแล้ว' : 'Active', 'good');
       return '';
     }
-    if (/(confirm|shall i (go ahead|activate|subscribe)|ready to subscribe|ยืนยัน)/i.test(text) && (rec || entShown)) {
+    if (/(confirm|shall i (go ahead|activate|subscribe)|ready to subscribe|ยืนยัน)/i.test(text) && (rec || entShown || apps.length)) {
       chips(th ? ['ใช่ ยืนยันค่ะ', 'ขอแบบถูกกว่านี้', 'ไว้ก่อนค่ะ'] : ['Yes, confirm', 'Something cheaper', 'Not now']);
       return '';
     }
-    if (!rec && !entShown) {
-      chips(th ? ['ซีรีส์เกาหลีกับจีน', 'หนังฮอลลีวูด', 'ดูกับครอบครัว', 'ดูทุกแนว'] : ['Korean and Chinese series', 'Hollywood movies', 'Family and kids', 'A bit of everything']);
+    if (!rec && !apps.length) {
+      if (!entShown && !appShown) chips(th ? ['ซีรีส์เกาหลีกับจีน', 'หนังฮอลลีวูด', 'ดูกับครอบครัว', 'ดูทุกแนว'] : ['Korean and Chinese series', 'Hollywood movies', 'Family and kids', 'A bit of everything']);
+      else $('chips').innerHTML = '';
       return '';
     }
+    $('chips').innerHTML = '';
     if (rec && rec !== entShown) {
-      entShown = rec;
-      const c = addCard(`<h4>🎬 ${th ? 'แพ็กเกจความบันเทิง AIS PLAY' : 'AIS PLAY entertainment packages'}</h4><div class="ent">${ENT.map((p) => `
-        <div class="ent-row${p.k === rec ? ' rec' : ''}">${p.k === rec ? `<span class="rpk-badge">⭐ ${th ? 'แนะนำสำหรับคุณ' : 'Picked for you'}</span>` : ''}
-          <div class="ent-main"><span class="ent-ic">${p.ic}</span><div class="ent-info"><b>${p.k}</b><small>${p.apps}</small></div><div class="ent-price">฿${p.m}<small>/${th ? 'เดือน' : 'mo'}</small></div></div>
-          <div class="ent-foot"><small>${th ? `รวม VAT ฿${p.vat}` : `฿${p.vat} incl. VAT`}${p.yr ? ' · ' + p.yr[th ? 'th' : 'en'] : ''}</small><button class="ent-pick" data-k="${p.k}">${th ? 'เลือก' : 'Choose'}</button></div>
-        </div>`).join('')}</div>`);
-      c.classList.add('packcard');
-      c.querySelectorAll('.ent-pick').forEach((b) => (b.onclick = () => { c.querySelectorAll('.ent-pick').forEach((x) => (x.disabled = true)); b.closest('.ent-row').classList.add('sel'); send(th ? `ขอสมัคร ${b.dataset.k} ค่ะ` : `I'll take ${b.dataset.k}`); }));
-      entTile(th); tile('tRoam', rec, th ? 'แนะนำสำหรับคุณ' : 'Recommended for you', '');
+      entShown = rec; entTile(th); tile('tRoam', rec, th ? 'แนะนำสำหรับคุณ' : 'Recommended for you', '');
+      if (entCard && entCard.isConnected) {
+        // Same card, the highlight moves to the new pick (no stack of repeated cards).
+        entCard.querySelectorAll('.ent-row').forEach((r) => r.classList.toggle('rec', r.dataset.k === rec));
+        entCard.classList.remove('flash'); void entCard.offsetWidth; entCard.classList.add('flash');
+      } else {
+        entCard = addCard(`<h4>🎬 ${th ? 'แพ็กเกจความบันเทิง AIS PLAY' : 'AIS PLAY entertainment packages'}</h4><div class="ent">${ENT.map((p) => entRow(p, rec, th)).join('')}</div>`);
+        entCard.classList.add('packcard'); entWire(entCard, th);
+      }
+      return '';
+    }
+    if (!rec && apps.length && !appShown) {
+      appShown = true; entTile(th); tile('tRoam', 'Disney+', th ? 'แนะนำสำหรับคุณ' : 'Recommended for you', '');
+      const c = addCard(`<h4>🏰 ${th ? 'Disney+ ผ่านบิล AIS' : 'Disney+ on your AIS bill'}</h4><div class="ent">${APPS.map((p) => entRow(p, apps[0].k, th)).join('')}</div>`);
+      c.classList.add('packcard'); entWire(c, th);
     }
     return '';
   }
@@ -688,7 +711,7 @@
 
   async function run(fromSms) {
     const token = ++runToken;
-    ended = false; endTimer = null; pickedDate = null; entShown = ''; entDone = false; $('tRoam').querySelector('.ti').textContent = '✈️'; seen = new Set(); used = new Set(); curAgent = null; turns = 0; faqs = 0; sentAt = 0; lastBotAt = 0; queue = Promise.resolve();
+    ended = false; endTimer = null; pickedDate = null; entShown = ''; entDone = false; entCard = null; appShown = false; $('tRoam').querySelector('.ti').textContent = '✈️'; seen = new Set(); used = new Set(); curAgent = null; turns = 0; faqs = 0; sentAt = 0; lastBotAt = 0; queue = Promise.resolve();
     await teardown();
     const s = st.scenario, p = profile(), entry = st.entryOverride || s.entry;
     curLang = st.lang; renderPanel();
