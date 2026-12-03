@@ -787,3 +787,6 @@ body.bar-collapsed { --barh: 0px; }
 .ent-row.rec .ent-pick { background: var(--green); box-shadow: 0 6px 14px rgba(122,184,0,.35); }
 .ent-pick:disabled { opacity: .5; cursor: default; }
 .ent-done { display: flex; align-items: center; gap: 10px; } .ent-done b { display: block; font: 600 15px Kanit; color: var(--teal); } .ent-done small { color: var(--mut); font-size: 12px; }
+
+/* Same agent, same turn: no repeated badge, tighter gap */
+.row.bot.cont { margin-top: -6px; }

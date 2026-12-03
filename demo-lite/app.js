@@ -168,16 +168,21 @@
 
   // ── chat rendering ───────────────────────────────────────────────────────
   const scrollDown = () => { const m = $('messages'); m.scrollTop = m.scrollHeight; };
+  // The agent badge shows once per turn per agent, not above every bubble of the same reply.
+  let hdrAgent = null, recentParts = new Map();
   function addRow(kind, text, agent) {
     const row = document.createElement('div'); row.className = 'row ' + kind;
-    if (kind === 'bot' && AGENTS[agent]) {
-      const a = AGENTS[agent]; row.style.setProperty('--ac', a.c);
+    if (kind !== 'bot') hdrAgent = null;
+    if (kind === 'bot' && AGENTS[agent]) row.style.setProperty('--ac', AGENTS[agent].c);
+    if (kind === 'bot' && AGENTS[agent] && agent === hdrAgent) row.classList.add('cont');
+    else if (kind === 'bot' && AGENTS[agent]) {
+      const a = AGENTS[agent]; hdrAgent = agent;
       row.innerHTML = `<span class="badge"><span class="ic">${a.ic}</span><span class="bt"><b>${esc(a[curLang] || a.en)}</b><small>${esc(curLang === 'th' ? a.pth : a.pen)}</small></span></span>`;
     }
     const b = document.createElement('div'); b.className = 'bubble'; b.textContent = text; row.appendChild(b);
     $('messages').appendChild(row); scrollDown(); return row;
   }
-  function addEvent(html, cls = '') { const e = document.createElement('div'); e.className = 'event ' + cls; e.innerHTML = html; $('messages').appendChild(e); scrollDown(); return e; }
+  function addEvent(html, cls = '') { hdrAgent = null; const e = document.createElement('div'); e.className = 'event ' + cls; e.innerHTML = html; $('messages').appendChild(e); scrollDown(); return e; }
   function addCard(html) { const c = document.createElement('div'); c.className = 'card'; c.innerHTML = html; $('messages').appendChild(c); scrollDown(); return c; }
   async function typeOut(el, text, token) {
     const step = Math.max(2, Math.round(text.length / 60));
@@ -277,66 +282,79 @@
 
   // ── cards drawn around the agents' replies ───────────────────────────────
   function profile() { return PROFILES[st.profile] || PROFILES[st.scenario.profile]; }
-  // Entertainment offer: one package card that follows Ari's pick, an app card for Disney+ / Netflix,
-  // Yes/No on the read-back, and a celebration when the subscription is active.
-  const ENT = [
-    { k: 'PLAY ASIAN', ic: '🎎', apps: 'iQIYI · Viu · WeTV', m: 159, vat: '170.13', yr: { en: 'or ฿999 a year (save ฿909)', th: 'หรือรายปี ฿999 (ประหยัด ฿909)' } },
-    { k: 'PLAY PREMIUM PLUS', ic: '🎬', apps: 'HBO Max · Prime Video · iQIYI · Viu · WeTV · 25 channels', m: 299, vat: '319.93' },
-    { k: 'PLAY ULTIMATE', ic: '👑', apps: 'Netflix Premium · HBO Max Ultimate · Disney+ Premium · iQIYI · Viu · WeTV', m: 999, vat: '1,068.93' },
+  // Entertainment offer: a card per product group (AIS PLAY, Disney+, HBO Max, Prime Video, Netflix) that follows
+  // the product Ari names first, Choose buttons, Yes/No on the read-back, and a celebration once it is active.
+  // Prices from ais.th (Dec 2026): AIS PLAY prices exclude VAT; Disney+, HBO Max and Prime Video include it.
+  const X = (en, th) => ({ en, th });
+  const CAT = [
+    { g: 'play', k: 'PLAY ALL', rx: /PLAY\s*ALL\b/i, ic: '⚽', d: X('Live football, NBA, NFL, golf, tennis · 24+ channels', 'ฟุตบอลสด NBA NFL กอล์ฟ เทนนิส · 24+ ช่อง'), p: '฿199', per: X('/mo', '/เดือน'), n: X('฿212.93 incl. VAT · 12 months, then ฿299 · or ฿1,999 a year', 'รวม VAT ฿212.93 · 12 เดือนแรก จากนั้น ฿299 · หรือรายปี ฿1,999') },
+    { g: 'play', k: 'PLAY PASS', rx: /PLAY\s*PASS/i, ic: '🎤', d: X('FAREWELL CONCERT · live and replay', 'FAREWELL CONCERT · ดูสดและย้อนหลัง'), p: '฿500', per: X('/event', '/งาน'), n: X('฿535 incl. VAT · one-off · replays to 31 Dec 2027', 'รวม VAT ฿535 · ครั้งเดียว · ดูย้อนหลังถึง 31 ธ.ค. 2570') },
+    { g: 'play', k: 'PLAY PREMIUM PLUS', rx: /PLAY\s*PREMIUM\s*PLUS/i, ic: '🎬', d: X('HBO Max · Prime Video · iQIYI · Viu · WeTV · 25 channels', 'HBO Max · Prime Video · iQIYI · Viu · WeTV · 25 ช่อง'), p: '฿299', per: X('/mo', '/เดือน'), n: X('฿319.93 incl. VAT · worth ฿864 separately', 'รวม VAT ฿319.93 · มูลค่าแยกซื้อ ฿864') },
+    { g: 'play', k: 'PLAY ULTIMATE', rx: /PLAY\s*ULTIMATE/i, ic: '👑', d: X('Netflix Premium · HBO Max Ultimate · Disney+ Premium · iQIYI · Viu · WeTV', 'Netflix Premium · HBO Max Ultimate · Disney+ Premium · iQIYI · Viu · WeTV'), p: '฿999', per: X('/mo', '/เดือน'), n: X('฿1,068.93 incl. VAT · 4K · postpaid', 'รวม VAT ฿1,068.93 · 4K · รายเดือน') },
+    { g: 'play', k: 'PLAY ASIAN', rx: /PLAY\s*ASIAN(?!\s*PLUS)/i, ic: '🎎', d: X('iQIYI · Viu · WeTV', 'iQIYI · Viu · WeTV'), p: '฿159', per: X('/mo', '/เดือน'), n: X('฿170.13 incl. VAT · or ฿999 a year', 'รวม VAT ฿170.13 · หรือรายปี ฿999') },
+    { g: 'Disney+', k: 'PLAY Disney+', rx: /PLAY\s*Disney\+?/i, ic: '🏰', d: X('Disney+ Standard for a year via AIS PLAY', 'Disney+ Standard 1 ปี ผ่าน AIS PLAY'), p: '฿999', per: X('/yr', '/ปี'), n: X('฿1,068.93 incl. VAT · vs ฿1,590', 'รวม VAT ฿1,068.93 · ปกติ ฿1,590') },
+    { g: 'Disney+', k: 'Disney+ Standard', rx: /(?<!PLAY\s)Disney\+?\s*Standard/i, ic: '🏰', d: X('Full HD · 2 devices', 'Full HD · 2 อุปกรณ์'), p: '฿199', per: X('/mo', '/เดือน'), n: X('VAT included · or ฿1,590 a year', 'รวม VAT แล้ว · หรือรายปี ฿1,590') },
+    { g: 'Disney+', k: 'Disney+ Premium', rx: /Disney\+?\s*Premium/i, ic: '🏰', d: X('4K · 4 devices', '4K · 4 อุปกรณ์'), p: '฿289', per: X('/mo', '/เดือน'), n: X('VAT included · or ฿2,290 a year', 'รวม VAT แล้ว · หรือรายปี ฿2,290') },
+    { g: 'HBO Max', k: 'HBO Max Mobile', rx: /HBO\s*Max\s*Mobile/i, ic: '🎞', d: X('HD · 1 phone or tablet', 'HD · มือถือหรือแท็บเล็ต 1 เครื่อง'), p: '฿149', per: X('/mo', '/เดือน'), n: X('VAT included · or ฿890 a year', 'รวม VAT แล้ว · หรือรายปี ฿890') },
+    { g: 'HBO Max', k: 'HBO Max Standard', rx: /HBO\s*Max\s*Standard/i, ic: '🎞', d: X('Full HD · 2 devices · 5 HBO channels', 'Full HD · 2 อุปกรณ์ · ช่อง HBO 5 ช่อง'), p: '฿199', per: X('/mo', '/เดือน'), n: X('VAT included · or ฿1,390 a year', 'รวม VAT แล้ว · หรือรายปี ฿1,390') },
+    { g: 'HBO Max', k: 'HBO Max Ultimate', rx: /HBO\s*Max\s*Ultimate/i, ic: '🎞', d: X('4K · 4 devices · 5 HBO channels', '4K · 4 อุปกรณ์ · ช่อง HBO 5 ช่อง'), p: '฿299', per: X('/mo', '/เดือน'), n: X('VAT included · or ฿2,090 a year', 'รวม VAT แล้ว · หรือรายปี ฿2,090') },
+    { g: 'Prime Video', k: 'Prime Video', rx: /Prime\s*Video/i, ic: '📦', d: X('4K · 3 devices', '4K · 3 อุปกรณ์'), p: '฿149', per: X('/mo', '/เดือน'), n: X('VAT included · first 3 months ฿149 in total · or ฿999 a year', 'รวม VAT แล้ว · 3 เดือนแรกรวม ฿149 · หรือรายปี ฿999') },
+    { g: 'Netflix', k: 'Netflix Mobile', rx: /Netflix\s*Mobile/i, ic: '🍿', d: X('SD · 1 phone or tablet', 'SD · มือถือหรือแท็บเล็ต 1 เครื่อง'), p: '฿99', per: X('/mo', '/เดือน'), n: X('฿105.93 incl. VAT · postpaid', 'รวม VAT ฿105.93 · รายเดือน') },
+    { g: 'Netflix', k: 'Netflix Basic', rx: /Netflix\s*Basic/i, ic: '🍿', d: X('HD · 1 phone or tablet', 'HD · มือถือหรือแท็บเล็ต 1 เครื่อง'), p: '฿169', per: X('/mo', '/เดือน'), n: X('฿180.83 incl. VAT · postpaid', 'รวม VAT ฿180.83 · รายเดือน') },
+    { g: 'Netflix', k: 'Netflix Standard', rx: /Netflix\s*Standard/i, ic: '🍿', d: X('Full HD · 2 devices', 'Full HD · 2 อุปกรณ์'), p: '฿349', per: X('/mo', '/เดือน'), n: X('฿373.43 incl. VAT · postpaid', 'รวม VAT ฿373.43 · รายเดือน') },
+    { g: 'Netflix', k: 'Netflix Premium', rx: /Netflix\s*Premium/i, ic: '🍿', d: X('4K · 4 devices', '4K · 4 อุปกรณ์'), p: '฿419', per: X('/mo', '/เดือน'), n: X('฿448.33 incl. VAT · postpaid', 'รวม VAT ฿448.33 · รายเดือน') },
   ];
-  const APPS = [
-    { k: 'Disney+ Standard', rx: /disney\+?\s*standard/i, ic: '🏰', m: 199, vat: '212.93', yr: { en: 'or ฿1,590 a year (save ฿798)', th: 'หรือรายปี ฿1,590 (ประหยัด ฿798)' } },
-    { k: 'Disney+ Premium', rx: /disney\+?\s*premium/i, ic: '🏰', m: 289, vat: '309.23', yr: { en: 'or ฿2,290 a year (save ฿1,178)', th: 'หรือรายปี ฿2,290 (ประหยัด ฿1,178)' } },
-  ];
-  let entShown = '', entDone = false, entCard = null, appShown = false;
+  const GROUP = { play: X('🎬 AIS PLAY packages', '🎬 แพ็กเกจ AIS PLAY'), 'Disney+': X('🏰 Disney+ on your AIS bill', '🏰 Disney+ ผ่านบิล AIS'), 'HBO Max': X('🎞 HBO Max on your AIS bill', '🎞 HBO Max ผ่านบิล AIS'), 'Prime Video': X('📦 Prime Video on your AIS bill', '📦 Prime Video ผ่านบิล AIS'), Netflix: X('🍿 Netflix on your AIS bill', '🍿 Netflix ผ่านบิล AIS') };
+  const GRX = { 'Disney+': /disney/i, 'HBO Max': /HBO/i, 'Prime Video': /Prime\s*Video/i, Netflix: /Netflix/i };
+  let entShown = '', entDone = false, entCards = {};
   // The roaming tile becomes the entertainment tile while this offer runs (reset on every new run).
   function entTile(th) { $('tRoam').querySelector('.ti').textContent = '🎬'; $('tRoamL').textContent = th ? 'ความบันเทิง' : 'Entertainment'; }
-  function entRow(p, rec, th) {
-    return `<div class="ent-row${p.k === rec ? ' rec' : ''}" data-k="${p.k}"><span class="rpk-badge">⭐ ${th ? 'แนะนำสำหรับคุณ' : 'Picked for you'}</span>
-      <div class="ent-main"><span class="ent-ic">${p.ic}</span><div class="ent-info"><b>${p.k}</b><small>${p.apps || (th ? 'แอปสตรีมมิ่ง · ชำระผ่านบิล AIS' : 'Streaming app · billed to AIS')}</small></div><div class="ent-price">฿${p.m}<small>/${th ? 'เดือน' : 'mo'}</small></div></div>
-      <div class="ent-foot"><small>${th ? `รวม VAT ฿${p.vat}` : `฿${p.vat} incl. VAT`}${p.yr ? ' · ' + p.yr[th ? 'th' : 'en'] : ''}</small><button class="ent-pick" data-k="${p.k}">${th ? 'เลือก' : 'Choose'}</button></div></div>`;
+  function entRow(p, th) {
+    const L = th ? 'th' : 'en';
+    return `<div class="ent-row" data-k="${p.k}"><span class="rpk-badge">⭐ ${th ? 'แนะนำสำหรับคุณ' : 'Picked for you'}</span>
+      <div class="ent-main"><span class="ent-ic">${p.ic}</span><div class="ent-info"><b>${p.k}</b><small>${p.d[L]}</small></div><div class="ent-price">${p.p}<small>${p.per[L]}</small></div></div>
+      <div class="ent-foot"><small>${p.n[L]}</small><button class="ent-pick" data-k="${p.k}">${th ? 'เลือก' : 'Choose'}</button></div></div>`;
   }
-  function entWire(c, th) {
-    c.querySelectorAll('.ent-pick').forEach((b) => (b.onclick = () => { c.querySelectorAll('.ent-pick').forEach((x) => (x.disabled = true)); b.closest('.ent-row').classList.add('sel'); send(th ? `ขอสมัคร ${b.dataset.k} ค่ะ` : `I'll take ${b.dataset.k}`); }));
+  // One card per group: add the rows that are named, move the highlight to the pick (no stack of repeated cards).
+  function entCard(g, items, pick, th) {
+    let c = entCards[g];
+    if (!c || !c.isConnected) {
+      c = entCards[g] = addCard(`<h4>${GROUP[g][th ? 'th' : 'en']}</h4><div class="ent"></div>`); c.classList.add('packcard');
+    } else { c.classList.remove('flash'); void c.offsetWidth; c.classList.add('flash'); }
+    const box = c.querySelector('.ent');
+    items.forEach((p) => { if (!box.querySelector(`[data-k="${p.k}"]`)) box.insertAdjacentHTML('beforeend', entRow(p, th)); });
+    box.querySelectorAll('.ent-row').forEach((r) => r.classList.toggle('rec', r.dataset.k === pick));
+    box.querySelectorAll('.ent-pick').forEach((b) => (b.onclick = () => { c.querySelectorAll('.ent-pick').forEach((x) => (x.disabled = true)); b.closest('.ent-row').classList.add('sel'); send(th ? `ขอสมัคร ${b.dataset.k} ค่ะ` : `I'll take ${b.dataset.k}`); }));
+    scrollDown();
   }
   function entertainment(text, th) {
-    const named = ENT.map((p) => ({ ...p, at: text.search(new RegExp(p.k.replace(/ /g, '\\s*'), 'i')) })).filter((p) => p.at >= 0).sort((x, y) => x.at - y.at); // first named = Ari's pick
-    const apps = APPS.filter((p) => p.rx.test(text));
-    const rec = named[0] ? named[0].k : '';
+    // Everything Ari names, in the order named. AIS PLAY packages win over the apps they contain.
+    const named = CAT.map((p) => ({ p, at: text.search(p.rx) })).filter((x) => x.at >= 0).sort((a, b) => a.at - b.at).map((x) => x.p);
+    const plays = named.filter((p) => p.g === 'play'), apps = named.filter((p) => p.g !== 'play');
+    const pick = (plays[0] || apps[0] || {}).k || '';
     if (!entDone && /(now active|is active|is now on|activated|all set|เปิดใช้งานแล้ว|สมัครสำเร็จ|สำเร็จแล้ว|สมัคร.{0,20}เรียบร้อย|เรียบร้อยแล้ว)/i.test(text)) {
       entDone = true; $('chips').innerHTML = ''; signal('🎉 Subscribed'); ari('happy', sayL('done'), 2800); confetti?.();
-      const p = ENT.find((x) => x.k === rec) || APPS.find((x) => x.rx.test(text)) || ENT.find((x) => x.k === entShown);
-      const yearly = /(yearly|annual|a year|รายปี)/i.test(text);
-      addCard(`<div class="ent-done"><span class="pd-check">✓</span><div><b>${p ? esc(p.k) : (th ? 'แพ็กเกจความบันเทิง' : 'Entertainment package')}${yearly ? (th ? ' รายปี' : ' yearly') : ''} ${th ? 'เปิดใช้งานแล้ว' : 'is active'}</b><small>${th ? 'SMS ยืนยันกำลังส่งไป · แสดงในบิล AIS รอบถัดไป' : 'Confirmation SMS on its way · on your next AIS bill'}</small></div></div>`);
-      entTile(th); tile('tRoam', p ? p.k : (th ? 'สมัครแล้ว' : 'Subscribed'), th ? 'เปิดใช้งานแล้ว' : 'Active', 'good');
+      const k = pick || entShown, yearly = /(yearly|annual|a year|รายปี)/i.test(text);
+      addCard(`<div class="ent-done"><span class="pd-check">✓</span><div><b>${k ? esc(k) : (th ? 'แพ็กเกจความบันเทิง' : 'Entertainment package')}${yearly && !/PASS/.test(k) ? (th ? ' รายปี' : ' yearly') : ''} ${th ? 'เปิดใช้งานแล้ว' : 'is active'}</b><small>${th ? 'SMS ยืนยันกำลังส่งไป · แสดงในบิล AIS รอบถัดไป' : 'Confirmation SMS on its way · on your next AIS bill'}</small></div></div>`);
+      entTile(th); tile('tRoam', k || (th ? 'สมัครแล้ว' : 'Subscribed'), th ? 'เปิดใช้งานแล้ว' : 'Active', 'good');
       return '';
     }
-    if (/(confirm|shall i (go ahead|activate|subscribe)|ready to subscribe|ยืนยัน)/i.test(text) && (rec || entShown || apps.length)) {
+    if (/(confirm|shall i (go ahead|activate|subscribe)|ready to subscribe|ยืนยัน)/i.test(text) && (pick || entShown)) {
       chips(th ? ['ใช่ ยืนยันค่ะ', 'ขอแบบถูกกว่านี้', 'ไว้ก่อนค่ะ'] : ['Yes, confirm', 'Something cheaper', 'Not now']);
       return '';
     }
-    if (!rec && !apps.length) {
-      if (!entShown && !appShown) chips(th ? ['ซีรีส์เกาหลีกับจีน', 'หนังฮอลลีวูด', 'ดูกับครอบครัว', 'ดูทุกแนว'] : ['Korean and Chinese series', 'Hollywood movies', 'Family and kids', 'A bit of everything']);
+    if (!pick) {
+      const g = Object.keys(GRX).find((x) => GRX[x].test(text));
+      if (g && !entCards[g]) { entTile(th); entCard(g, CAT.filter((p) => p.g === g), '', th); $('chips').innerHTML = ''; }
+      else if (!entShown && !Object.keys(entCards).length) chips(th ? ['ซีรีส์เกาหลีกับจีน', 'หนังฮอลลีวูด', 'กีฬาสด', 'ดูกับครอบครัว'] : ['Korean and Chinese series', 'Hollywood movies', 'Live sports', 'Family and kids']);
       else $('chips').innerHTML = '';
       return '';
     }
     $('chips').innerHTML = '';
-    if (rec && rec !== entShown) {
-      entShown = rec; entTile(th); tile('tRoam', rec, th ? 'แนะนำสำหรับคุณ' : 'Recommended for you', '');
-      if (entCard && entCard.isConnected) {
-        // Same card, the highlight moves to the new pick (no stack of repeated cards).
-        entCard.querySelectorAll('.ent-row').forEach((r) => r.classList.toggle('rec', r.dataset.k === rec));
-        entCard.classList.remove('flash'); void entCard.offsetWidth; entCard.classList.add('flash');
-      } else {
-        entCard = addCard(`<h4>🎬 ${th ? 'แพ็กเกจความบันเทิง AIS PLAY' : 'AIS PLAY entertainment packages'}</h4><div class="ent">${ENT.map((p) => entRow(p, rec, th)).join('')}</div>`);
-        entCard.classList.add('packcard'); entWire(entCard, th);
-      }
-      return '';
-    }
-    if (!rec && apps.length && !appShown) {
-      appShown = true; entTile(th); tile('tRoam', 'Disney+', th ? 'แนะนำสำหรับคุณ' : 'Recommended for you', '');
-      const c = addCard(`<h4>🏰 ${th ? 'Disney+ ผ่านบิล AIS' : 'Disney+ on your AIS bill'}</h4><div class="ent">${APPS.map((p) => entRow(p, apps[0].k, th)).join('')}</div>`);
-      c.classList.add('packcard'); entWire(c, th);
+    if (pick !== entShown) {
+      entShown = pick; entTile(th); tile('tRoam', pick, th ? 'แนะนำสำหรับคุณ' : 'Recommended for you', '');
+      if (plays.length) entCard('play', plays, pick, th);
+      else entCard(apps[0].g, apps.filter((p) => p.g === apps[0].g), pick, th);
     }
     return '';
   }
@@ -676,6 +694,11 @@
       const parts = text.split(/\n\s*\n/).map((s) => s.trim()).filter(Boolean);
       for (const part of parts) {
         if (token !== runToken || ended) return;
+        // The platform can deliver the same reply twice (for example the greeting, once from the
+        // welcome agent's hand-off and once from the specialist): show each text once.
+        const key = part.replace(/\s+/g, ' ');
+        if (Date.now() - (recentParts.get(key) || 0) < 30000) continue;
+        recentParts.set(key, Date.now());
         $('typing').hidden = false; scrollDown(); await sleep(320); $('typing').hidden = true;
         const row = addRow('bot', '', agent);
         await typeOut(row.querySelector('.bubble'), part, token);
@@ -711,7 +734,7 @@
 
   async function run(fromSms) {
     const token = ++runToken;
-    ended = false; endTimer = null; pickedDate = null; entShown = ''; entDone = false; entCard = null; appShown = false; $('tRoam').querySelector('.ti').textContent = '✈️'; seen = new Set(); used = new Set(); curAgent = null; turns = 0; faqs = 0; sentAt = 0; lastBotAt = 0; queue = Promise.resolve();
+    ended = false; endTimer = null; pickedDate = null; entShown = ''; entDone = false; entCards = {}; hdrAgent = null; recentParts = new Map(); $('tRoam').querySelector('.ti').textContent = '✈️'; seen = new Set(); used = new Set(); curAgent = null; turns = 0; faqs = 0; sentAt = 0; lastBotAt = 0; queue = Promise.resolve();
     await teardown();
     const s = st.scenario, p = profile(), entry = st.entryOverride || s.entry;
     curLang = st.lang; renderPanel();
