@@ -93,6 +93,7 @@ h1, h3, b, .brand, .btn { font-family: 'Kanit', 'Sarabun', sans-serif; }
 .event .baton { display: inline-block; animation: baton 1s ease-in-out 2; }
 .event.lang { border-color: var(--teal-2); color: var(--teal-2); }
 .event.err { border-color: #f87171; color: #b91c1c; }
+.event.cont { border: 1px solid var(--teal-2); color: var(--teal-2); background: #ecfdf5; font-weight: 600; }
 .typing { display: flex; align-items: center; gap: 4px; padding: 0 16px 8px; color: var(--mut); font-size: 12px; }
 .typing i { width: 7px; height: 7px; border-radius: 50%; background: var(--teal-2); animation: bounce 1s infinite; }
 .typing i:nth-child(3) { animation-delay: .15s; } .typing i:nth-child(4) { animation-delay: .3s; }

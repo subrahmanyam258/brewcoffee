@@ -368,7 +368,134 @@
     return '';
   }
 
-  function afterBot(text, agent) {
+  // ── ABL renderables → cards ──────────────────────────────────────────────
+  // Every card comes from a renderable the agent template attaches to its reply
+  // (RENDERABLES: - NAME: com.threebb.<kind>.v1, PAYLOAD: …). The client never reads
+  // the reply text to decide which card to draw.
+  function renderablesOf(m) {
+    const r = m && (m.renderables || (m.contentEnvelope && m.contentEnvelope.renderables));
+    return Array.isArray(r) ? r.filter((x) => x && typeof x.name === 'string' && x.name.startsWith('com.threebb.')) : [];
+  }
+  let rSeen = new Map();
+  // Draws each renderable once (the platform can deliver the same reply twice) and returns
+  // any badge HTML to append under the reply bubble.
+  function handleRenderables(list, agent, text, voice) {
+    let tag = '';
+    for (const r of list) {
+      const key = r.name + '|' + JSON.stringify(r.payload || {}) + '|' + String(text || '').slice(0, 80);
+      if (Date.now() - (rSeen.get(key) || 0) < 30000) continue;
+      rSeen.set(key, Date.now());
+      const kind = r.name.replace(/^com\.threebb\./, '').replace(/\.v\d+$/, '');
+      const fn = RENDER[kind];
+      if (!fn) { console.warn('No renderer for', r.name, r.payload); continue; }
+      try { tag += fn(r.payload || {}, curLang === 'th', { agent, text: text || '', voice }) || ''; } catch (e) { console.warn('renderer failed', r.name, e); }
+    }
+    return tag;
+  }
+  const RENDER = {
+    bill(pl, th) {
+      const p = profile();
+      addCard(`<h4>${th ? 'ยอดค้างชำระ' : 'Amount overdue'}</h4><div class="bill-amt">฿${p.amount}</div><div class="bill-row"><span>${th ? 'เบอร์' : 'Line'} •••• ${esc(pl.line || p.line)}</span><span>${th ? 'ครบกำหนด' : 'Due'} ${esc(pl.due || p.due)}</span></div><div class="bill-row"><span>3BB Fibre</span><span class="status">${th ? 'เลยกำหนด' : 'Overdue'}</span></div>`);
+      signal('🛡️ Amount protected from barge-in');
+      chips(th ? ['ชำระผ่านช่องทางไหนได้บ้าง', 'เช็คคะแนน AIS Points', 'อยากชำระตอนนี้เลย', 'ไม่ว่างค่ะ'] : ['How can I pay?', 'How many AIS Points do I have?', 'I want to pay now', "I'm busy right now"]);
+    },
+    points(pl, th) {
+      const p = profile(), bal = String(pl.balance || p.points.toLocaleString());
+      tile('tPts', null, th ? 'เพิ่งตรวจสอบ' : 'Balance just checked', 'good');
+      const c = addCard(`<h4>${th ? 'AIS Points คงเหลือ' : 'AIS Points balance'}</h4><div class="flexr"><div class="ring"><b>${esc(bal)}</b></div><div><b>${esc(p.display[curLang])}</b><br><small>${p.tier} · ${th ? '300 คะแนนหมดอายุ 31 ธ.ค.' : '300 expire 31 Dec'}</small></div></div>`);
+      requestAnimationFrame(() => c.querySelector('.ring').style.setProperty('--p', 78));
+    },
+    packs(pl, th) {
+      const rec = String(pl.rec || ''), trip = String(pl.trip || '');
+      const det = { 3: th ? 'เหมาะกับทริปสั้น · ดาต้าความเร็วสูง 2 GB · เริ่มเมื่อถึงปลายทาง' : 'Short trips · 2 GB high-speed data · starts on arrival', 7: th ? 'ทริป 1 สัปดาห์ · ดาต้าความเร็วสูง 5 GB · โทรรับสายฟรี · เริ่มเมื่อถึงปลายทาง' : 'One-week trips · 5 GB high-speed data · free incoming calls · starts on arrival', 15: th ? 'ทริปยาว · ดาต้าความเร็วสูง 12 GB · โทรรับสายฟรี · เริ่มเมื่อถึงปลายทาง' : 'Long trips · 12 GB high-speed data · free incoming calls · starts on arrival' };
+      const c = addCard(`<h4>✈️ ${th ? 'แพ็กเกจโรมมิ่ง' : 'Roaming packages'}${pl.country ? ` · ${esc(pl.country)}` : ''}${trip ? ` · ${th ? `ทริป ${esc(trip)} วัน` : `${esc(trip)}-day trip`}` : ''}</h4><div class="rpk">${[[3, '399', '2 GB'], [7, '799', '5 GB'], [15, '1,299', '12 GB']].map(([d, pr, g]) => `
+        <div class="rpk-row${String(d) === rec ? ' rec' : ''}" data-d="${d}">${String(d) === rec ? `<span class="rpk-badge">⭐ ${th ? `เหมาะกับทริป ${esc(trip)} วัน` : `Best for your ${esc(trip)}-day trip`}</span>` : ''}
+          <div class="rpk-main"><div class="rpk-days"><b>${d}</b><small>${th ? 'วัน' : 'days'}</small></div><div class="rpk-info"><b>${g}</b><small>${th ? 'ดาต้าความเร็วสูง' : 'high-speed data'}</small></div><div class="rpk-price">฿${pr}</div></div>
+          <div class="rpk-det">${det[d]}</div>
+          <div class="rpk-btns"><button class="rpk-more">${th ? 'รายละเอียด' : 'Details'}</button><button class="rpk-buy">${th ? 'ซื้อ' : 'Buy'}</button></div>
+        </div>`).join('')}</div>`);
+      c.classList.add('packcard');
+      c.querySelectorAll('.rpk-row').forEach((row) => {
+        row.querySelector('.rpk-more').onclick = () => row.classList.toggle('open');
+        row.querySelector('.rpk-buy').onclick = () => { c.querySelectorAll('button').forEach((b) => (b.disabled = true)); row.classList.add('sel'); send(th ? `${row.dataset.d} วัน` : `the ${row.dataset.d} day one`); };
+      });
+    },
+    confirm(pl, th) { chips(th ? ['ใช่ ยืนยันค่ะ', 'ไม่เป็นไรค่ะ'] : ['Yes please', 'No thanks']); },
+    done(pl, th) {
+      signal('🎉 Transaction done'); ari('happy', sayL('done'), 2600);
+      if (pl.kind === 'roaming') {
+        const dest = pl.dest || (th ? 'ปลายทาง' : 'Destination'), days = String(pl.days || '');
+        flyPlane(dest, days);
+        tile('tRoam', `${dest}${days ? ` · ${days} ${th ? 'วัน' : 'days'}` : ''}`, th ? 'เริ่มเมื่อถึงปลายทาง' : 'Starts on arrival', 'good');
+      } else {
+        addCard(`<div class="gift"><div class="box">🎁</div><div class="coupon">${th ? 'คูปองพร้อมใช้ในแอป myAIS' : 'Coupon ready in myAIS'} ✓</div></div>`);
+        if (pl.left) tile('tPts', String(pl.left), th ? 'แลกสิทธิ์แล้ว' : 'Privilege redeemed', 'good');
+      }
+    },
+    privileges(pl, th) {
+      const items = th ? [['คูปองกาแฟ', 200], ['สติกเกอร์ไลน์', 100], ['ส่วนลด AIS Playbox', 500]] : [['Coffee voucher', 200], ['LINE sticker set', 100], ['Playbox ฿300 off', 500]];
+      const c = addCard(`<h4>🎁 ${th ? 'สิทธิพิเศษ' : 'Privileges'}</h4><div class="priv">${items.map(([n, pt], i) => `<button data-i="${i + 1}"><span>${n}</span><b>${pt} pts</b></button>`).join('')}</div>`);
+      c.querySelectorAll('button').forEach((b) => (b.onclick = () => send(String(b.dataset.i))));
+    },
+    // The web-chat link was sent by SMS. On the live call this ends the call and shows the
+    // SMS notification; in the web chat it shows the SMS on the phone.
+    sms_link(pl, th, ctx) {
+      const lang = pl.lang === 'en' ? 'en' : pl.lang === 'th' ? 'th' : curLang;
+      if (ctx.voice) { busyLink(ctx.voice, lang === 'th'); return; }
+      showSms(lang);
+      signal('💬 Web-chat link sent by SMS'); ari('wave', sayL('sms'), 2600);
+      setTimeout(() => buzzPhone(th ? 'AIS: ข้อความใหม่ 1 ข้อความ' : 'AIS: 1 new message'), 300);
+      tile('tSms', th ? 'ส่งแล้ว ✓' : 'Sent ✓', th ? 'SMS ภาษาไทย' : 'SMS in English', 'good');
+      tile('tBill', null, th ? 'ส่งลิงก์ชำระทาง SMS แล้ว' : 'Pay link sent by SMS', 'good');
+    },
+    survey(pl, th) {
+      const c = addCard(`<h4>📝 ${th ? 'ให้คะแนนบริการ' : 'Rate the service'}</h4><div class="stars">${[1, 2, 3, 4, 5].map((n) => `<button data-n="${n}" aria-label="${n}">⭐</button>`).join('')}</div>`);
+      c.querySelectorAll('button').forEach((b) => (b.onclick = () => { c.querySelectorAll('button').forEach((x) => x.classList.toggle('on', +x.dataset.n <= +b.dataset.n)); send(b.dataset.n); }));
+    },
+    promise(pl, th) {
+      signal('📅 Promise to pay captured');
+      ari('happy', th ? 'บันทึกวันชำระแล้วค่ะ ✓' : 'Promise saved ✓', 2600);
+      tile('tBill', th ? 'สัญญาว่าจะชำระ' : 'Promise to pay', pickedDate ? pickedDate.label : (th ? 'บันทึกแล้ว' : 'Date saved'), 'good');
+      const pr = profile();
+      const rc = addCard(`<div class="receipt"><h4>🧾 ${th ? 'ใบนัดชำระ' : 'Payment promise'}</h4><div class="r"><span>${th ? 'ลูกค้า' : 'Customer'}</span><b>${esc(pr.display[curLang])}</b></div><div class="r"><span>${th ? 'ยอด' : 'Amount'}</span><b>฿${pr.amount}</b></div><div class="r"><span>${th ? 'วันที่จะชำระ' : 'Pay on'}</span><b>${pickedDate ? pickedDate.label : esc(lastDateSaid || (th ? 'ตามที่แจ้ง' : 'as agreed'))}</b></div><div class="r"><span>${th ? 'ช่องทาง' : 'Channel'}</span><b>myAIS · Banking app</b></div><span class="stamp">${th ? 'บันทึกแล้ว ✓' : 'PROMISE SAVED ✓'}</span></div>`);
+      rc.style.padding = '0'; rc.style.border = '0'; rc.style.background = 'transparent'; rc.style.boxShadow = 'none';
+    },
+    pay_form() { payCard(); },
+    paid(pl, th) {
+      signal(th ? '💳 ชำระด้วยบัตรแล้ว' : '💳 Paid by card');
+      ari('happy', th ? 'ชำระเรียบร้อยค่ะ ✓' : 'Paid in full ✓', 2600);
+      tile('tBill', th ? 'ชำระแล้ว' : 'Paid', th ? 'ชำระด้วยบัตร' : 'Paid by card', 'good');
+    },
+    treat(pl) { if (pl.kind === 'coffee') setTimeout(() => treatCard('coffee'), 900); else treatCard(pl.kind === 'thanks' ? 'thanks' : 'comfort'); },
+    airport() { setTimeout(airportCard, 300); },
+    mcd(pl, th, ctx) { mcdRedeemed(pl.item === 'burger', ctx.text); },
+    insight() { insightCard(); },
+    goal() { goalCard(); },
+    upgrade() { upgradeCard(); },
+    date_picker() { dateCard(); },
+    // The specialist's last line hands back to the bill: draw the date picker when that
+    // question is about the payment date.
+    resume(pl) { if (pl.card === 'date') dateCard(); },
+    faq(pl, th) {
+      const ids = (Array.isArray(pl.ids) ? pl.ids : [pl.id]).map((x) => String(x || '').trim()).filter(Boolean);
+      return ids.map((id) => FAQS.find((f) => f.id === id)).filter(Boolean).map((faq) => {
+        faqs++; const tp = TOPIC[faq.topic]; signal(`${tp.ic} ${tp.en} · ${faq.id}`);
+        return `<span class="faqtag">${tp.ic} ${th ? tp.th : tp.en} · ${esc(th ? faq.title[1] : faq.title[0])} · KB ${faq.id}</span>`;
+      }).join(' ');
+    },
+    // The web chat picked up a phone call: the agent matched the link's continuity token
+    // against the hand-over the call saved in project memory.
+    continued(pl, th) {
+      const why = pl.reason === 'busy' ? (th ? 'ลูกค้าไม่สะดวกคุยต่อ' : 'customer was busy') : pl.reason === 'pay' ? (th ? 'ลูกค้าต้องการชำระทันที' : 'customer wanted to pay now') : '';
+      addEvent(`📞 ➜ 💬 ${th ? 'ต่อจากสายโทรศัพท์' : 'Continued from the phone call'}${why ? ` · <small>${esc(why)}</small>` : ''}`, 'cont');
+      signal(th ? '🔗 ต่อจากสายโทร (project memory)' : '🔗 Continued from the call (project memory)');
+      tile('tSms', th ? 'เปิดลิงก์แล้ว ✓' : 'Link opened ✓', th ? 'ต่อจากสายโทร' : 'Picked up from the call', 'good');
+    },
+  };
+
+  // Voice fallback only: on a voice channel the platform does not deliver renderables, so the
+  // live call keeps reading the spoken text until a renderable arrives on that call.
+  function textCards(text, agent) {
     const p = profile(), th = curLang === 'th', low = text.toLowerCase();
     // A reply can carry two FAQ answers back to back, so tag every one found, in order.
     const hits = FAQS.map((f) => { const i = Math.max(text.indexOf(f.en.slice(0, 40)), text.indexOf(f.th.slice(0, 30))); return { f, i }; })
@@ -648,8 +775,8 @@
     };
   }
 
-  function showSms() {
-    const l = curLang, link = `${location.origin}/?entry=reminder_link&lang=${l}`;
+  function showSms(lang) {
+    const l = lang || curLang, link = `${location.origin}/?entry=reminder_link&lang=${l}${st.ctxToken ? `&ctx=${encodeURIComponent(st.ctxToken)}` : ''}`;
     $('phone').hidden = false; $('callView').hidden = true; $('smsView').hidden = false; $('stage').classList.add('with-phone');
     $('smsText').textContent = l === 'th' ? 'AIS: ดำเนินการเรื่องค่าบริการ 3BB Fibre ต่อในแชทได้ที่ลิงก์นี้' : 'AIS: continue with your 3BB Fibre bill in our chat:';
     $('smsLinkText').textContent = link.replace(/^https?:\/\//, '');
@@ -677,7 +804,8 @@
     const meta = m.metadata || {};
     const text = (m.content || '').trim();
     if (meta.activityKind === 'handoff' || m.role === 'system') return;
-    if (!text || /^[\s.…,]*$/.test(text)) return;
+    const rlist = renderablesOf(m);
+    if ((!text || /^[\s.…,]*$/.test(text)) && !rlist.length) return;
     if (/this conversation has been completed/i.test(text)) { queue = queue.then(() => endCard(token)); return; }
     if (seen.has(m.id)) return; seen.add(m.id);
     const agent = meta.agentName || curAgent;
@@ -700,7 +828,8 @@
       $('typingWho').textContent = AGENTS[agent] ? AGENTS[agent].ic : '';
       // One platform message can carry several replies separated by a blank line
       // (for example two FAQ answers, then the question again): show each as its own bubble.
-      const parts = text.split(/\n\s*\n/).map((s) => s.trim()).filter(Boolean);
+      const parts = text.split(/\n\s*\n/).map((s) => s.trim()).filter((s) => s && !/^[\s.…,]*$/.test(s));
+      let lastRow = null;
       for (const part of parts) {
         if (token !== runToken || ended) return;
         // The platform can deliver the same reply twice (for example the greeting, once from the
@@ -713,9 +842,16 @@
         await typeOut(row.querySelector('.bubble'), part, token);
         const m = $('mascot');
         if (m && !m.classList.contains('walk')) ari('talk', null, 1400);
-        const tag = afterBot(part, agent);
-        if (tag) ari('talk', sayL('kb'), 2000);
-        if (tag) row.insertAdjacentHTML('beforeend', tag);
+        // Entertainment offers are free-form LLM replies with no template, so their cards still
+        // come from the catalog names in the text.
+        if (agent === 'Lite_Entertainment_Agent') entertainment(part, curLang === 'th');
+        lastRow = row;
+        scrollDown();
+      }
+      // Cards and badges from the template's renderables, once per message, after its bubbles.
+      if (rlist.length && token === runToken && !ended) {
+        const tag = handleRenderables(rlist, agent, text, null);
+        if (tag) { ari('talk', sayL('kb'), 2000); if (lastRow) lastRow.insertAdjacentHTML('beforeend', tag); }
         scrollDown();
       }
       endTimer = null;
@@ -743,9 +879,11 @@
 
   async function run(fromSms) {
     const token = ++runToken;
-    ended = false; endTimer = null; pickedDate = null; entShown = ''; entDone = false; entCards = {}; hdrAgent = null; recentParts = new Map(); $('tRoam').querySelector('.ti').textContent = '✈️'; seen = new Set(); used = new Set(); curAgent = null; turns = 0; faqs = 0; sentAt = 0; lastBotAt = 0; queue = Promise.resolve();
+    ended = false; endTimer = null; pickedDate = null; entShown = ''; entDone = false; entCards = {}; hdrAgent = null; recentParts = new Map(); rSeen = new Map(); $('tRoam').querySelector('.ti').textContent = '✈️'; seen = new Set(); used = new Set(); curAgent = null; turns = 0; faqs = 0; sentAt = 0; lastBotAt = 0; queue = Promise.resolve();
     await teardown();
     const s = st.scenario, p = profile(), entry = st.entryOverride || s.entry;
+    // A continuity token belongs to one call's SMS link: drop it when a different journey starts.
+    if (!fromSms && entry !== 'reminder_link') st.ctxToken = null;
     curLang = st.lang; renderPanel();
     $('messages').innerHTML = ''; $('chips').innerHTML = ''; $('input').disabled = false; $('input').placeholder = T[curLang].ph;
     $('langPill').textContent = curLang.toUpperCase(); $('chatSub').textContent = T[curLang].online;
@@ -789,6 +927,10 @@
     let AgentSDK; try { AgentSDK = await loadSdk(); } catch (e) { return fail(e, token); }
     if (token !== runToken) return;
     const attrs = { web_language: curLang, web_entry: (entry === 'inbound' || entry === 'outbound_call') ? 'visit' : entry, web_authenticated: entry !== 'outbound_call', call_direction: entry === 'inbound' ? 'inbound' : 'outbound', ...p.attrs };
+    // A link sent during a phone call carries that call's continuity token. Welcome matches it
+    // against the hand-over the call saved in project memory and continues from the call.
+    // The token is used once.
+    if (entry === 'reminder_link' && st.ctxToken) { attrs.ctx_token = st.ctxToken; st.ctxToken = null; }
     const opts = { endpoint: cfg.endpoint, projectId: cfg.projectId, apiKey: cfg.apiKey, userContext: { userId: `demo-lite-${st.profile}-${Date.now()}`, customAttributes: attrs } };
     if (cfg.channelId) opts.channelId = cfg.channelId;
     try {
@@ -834,7 +976,10 @@
     const c = (call = { muted: false, partial: null, out: outCtx ? { ac: outCtx, next: 0, srcs: [] } : null });
     try {
       const AgentSDK = await loadSdk();
-      const attrs = { web_language: callLang, web_entry: 'visit', web_authenticated: true, call_direction: 'inbound', ...p.attrs };
+      // Continuity token for this call. If the agent texts the web-chat link, it saves the
+      // hand-over under this token in project memory, and the link opens the chat with it.
+      st.ctxToken = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+      const attrs = { web_language: callLang, web_entry: 'visit', web_authenticated: true, call_direction: 'inbound', ctx_token: st.ctxToken, ...p.attrs };
       const opts = { endpoint: cfg.endpoint, projectId: cfg.projectId, apiKey: cfg.apiKey, userContext: { userId: `demo-lite-call-${st.profile}-${Date.now()}`, customAttributes: attrs } };
       if (cfg.channelId) opts.channelId = cfg.channelId;
       c.sdk = new AgentSDK(opts);
@@ -845,7 +990,7 @@
       if (call !== c) return;
       const v = (c.voice = c.sdk.voice());
       v.on('stateChange', (e) => { if (call !== c) return; $('callSub').textContent = CALL_STATE[e.state] || e.state; setConn(e.state === 'error' ? 'err' : 'on', 'Live call · ' + (CALL_STATE[e.state] || e.state)); });
-      v.on('responseEnd', (e) => { if (call !== c || !e.text) return; callLine('tx-ari', e.text); const tag = afterBot(e.text, null); if (tag) callLine('tx-sys', tag.replace(/<[^>]+>/g, '')); ari('talk', null, 1400); });
+      v.on('responseEnd', (e) => { if (call !== c || !e.text) return; callLine('tx-ari', e.text); voiceTextCards(c, e.text); ari('talk', null, 1400); });
       v.on('bargeIn', () => { if (call === c) callLine('tx-sys', th ? '🎙 พูดแทรก' : '🎙 Barge-in'); });
       v.on('micPermissionDenied', () => { if (call === c) { callLine('tx-err', th ? 'ไม่ได้รับอนุญาตให้ใช้ไมโครโฟน' : 'Microphone permission was denied. Allow the mic and try again.'); endCall(true); } });
       v.on('error', (e) => { if (call === c) callLine('tx-err', '⚠️ ' + errText(e && e.error ? e.error : e)); });
@@ -859,7 +1004,17 @@
         if (e.role === 'user' && c.skipOpener) { c.skipOpener = false; return; }
         if (e.role !== 'user') c.heardAri = true;
         if (e.role === 'user') { if (c.partial) { c.partial.remove(); c.partial = null; } callLine('tx-you', e.text); }
-        else { checkBusyLink(c, e.text); callLine('tx-ari', e.text); const tag = afterBot(e.text, null); if (tag) callLine('tx-sys', tag.replace(/<[^>]+>/g, '')); ari('talk', null, 1400); }
+        else { callLine('tx-ari', e.text); voiceTextCards(c, e.text); ari('talk', null, 1400); }
+      });
+      // Renderables on the call arrive with the raw response_end frame (the voice client's own
+      // responseEnd event carries only the text).
+      c.offRend = c.sdk.getSessionManager().on('message', (msg) => {
+        if (call !== c || !msg || msg.type !== 'response_end') return;
+        const list = renderablesOf(msg);
+        if (!list.length) return;
+        c.gotRenderables = true;
+        const tag = handleRenderables(list, null, msg.fullText || msg.text || '', c);
+        if (tag) callLine('tx-sys', tag.replace(/<[^>]+>/g, ''));
       });
       await v.start();
       if (call !== c) return;
@@ -961,6 +1116,7 @@
     const c = call; call = null; if (!c) return;
     stopMic(c);
     try { c.offMsg && c.offMsg(); } catch { /* ignore */ }
+    try { c.offRend && c.offRend(); } catch { /* ignore */ }
     if (c.out) { flushOut(c); try { c.out.ac.close(); } catch { /* ignore */ } }
     try { await c.voice?.stop(); } catch { /* ignore */ }
     try { await c.sdk?.endSession?.(); } catch { /* ignore */ }
@@ -978,11 +1134,10 @@
   }
 
   // ── "I'm busy" on the call → SMS notification → web chat inside the phone ──
-  const BUSY_LINK_RE = /text message with a link|sent you a link|ส่งข้อความ\s*SMS\s*พร้อมลิงก์|ลิงก์เข้าแชท/i;
-  function checkBusyLink(c, text) {
-    if (!c || c.busyLink || !BUSY_LINK_RE.test(text || '')) return;
+  // Triggered by the com.threebb.sms_link.v1 renderable on the call.
+  function busyLink(c, th) {
+    if (!c || c.busyLink) return;
     c.busyLink = true;
-    const th = /[ก-๙]/.test(text);
     // Let Ari finish the goodbye, then end the call but keep the phone on screen.
     const t0 = Date.now();
     const wait = () => {
@@ -995,6 +1150,18 @@
       }, 600);
     };
     setTimeout(wait, 800);
+  }
+  // Voice fallback: the platform sends no renderables on voice channels. Until this call has
+  // received one, read the spoken text, after a short wait so a renderable that is on its way
+  // wins.
+  const BUSY_LINK_RE = /text message with a link|sent you a link|ส่งข้อความ\s*SMS\s*พร้อมลิงก์|ลิงก์เข้าแชท/i;
+  function voiceTextCards(c, text) {
+    setTimeout(() => {
+      if (call !== c || c.gotRenderables || !text) return;
+      if (BUSY_LINK_RE.test(text)) { busyLink(c, /[ก-๙]/.test(text)); return; }
+      const tag = textCards(text, null);
+      if (tag) callLine('tx-sys', tag.replace(/<[^>]+>/g, ''));
+    }, 1200);
   }
   function showSmsNotice(th) {
     const phone = $('phone'); phone.querySelectorAll('.sms-notice').forEach((n) => n.remove());
@@ -1067,7 +1234,7 @@
 
   // Opened from the SMS link (…/?entry=reminder_link&lang=th): jump straight into the link journey.
   const q = new URLSearchParams(location.search);
-  if (q.get('entry') === 'reminder_link') { st.scenario = SCEN.find((x) => x.id === 's2'); st.lang = q.get('lang') === 'en' ? 'en' : 'th'; $('ctlScenario').value = SCEN.indexOf(st.scenario); st.entryOverride = 'reminder_link'; }
+  if (q.get('entry') === 'reminder_link') { st.scenario = SCEN.find((x) => x.id === 's2'); st.lang = q.get('lang') === 'en' ? 'en' : 'th'; $('ctlScenario').value = SCEN.indexOf(st.scenario); st.entryOverride = 'reminder_link'; if (q.get('ctx')) st.ctxToken = q.get('ctx'); }
   // The phone layout sizes the stage to the space under the presenter bar.
   function barH() { document.documentElement.style.setProperty('--barh', (document.body.classList.contains('bar-collapsed') ? 0 : document.querySelector('.demobar').offsetHeight) + 'px'); }
   barH(); window.addEventListener('resize', barH);
