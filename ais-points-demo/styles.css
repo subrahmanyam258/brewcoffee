@@ -4,6 +4,7 @@
   font-family: "Inter", "Noto Sans Thai", system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 body { margin: 0; background: var(--bg); color: var(--ink); min-height: 100vh; display: flex; flex-direction: column; }
 button { font: inherit; cursor: pointer; }
 
@@ -76,7 +77,7 @@ button { font: inherit; cursor: pointer; }
 .lines li:hover { background: var(--green-l); }
 .lines li.done { color: var(--muted); text-decoration: line-through; }
 .lines li.now { outline: 2px solid var(--green); }
-.lines li.dir { list-style: none; margin-left: -20px; font-size: 12px; color: var(--green-d); background: transparent; cursor: default; padding: 0; }
+.dir-note { font-size: 12px; color: var(--green-d); margin: 0; }
 .hint { font-size: 12px; color: var(--muted); margin: 0; }
 .trail b { font-size: 12px; color: var(--muted); display: block; margin-bottom: 4px; }
 #trail { display: flex; flex-wrap: wrap; gap: 4px; min-height: 20px; }

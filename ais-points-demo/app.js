@@ -51,8 +51,8 @@
     $('sceneNote').textContent = s.note[th ? 'th' : 'en'];
     $('sceneTags').innerHTML = s.tags.map((t) => `<span>${esc(t)}</span>`).join('');
     const lines = s.lines[th ? 'th' : 'en'];
-    $('sceneLines').innerHTML = `<li class="dir">${s.dir === 'outbound' ? '📤 Outbound: Ploy opens with the PLAY PREMIUM offer' : '📥 Inbound: Ploy greets and asks how she can help'}</li>`
-      + lines.map((l, i) => `<li data-i="${i}">${esc(l)}</li>`).join('');
+    $('sceneDir').textContent = s.dir === 'outbound' ? '📤 Outbound: Ploy opens with the PLAY PREMIUM offer' : '📥 Inbound: Ploy greets and asks how she can help';
+    $('sceneLines').innerHTML = lines.map((l, i) => `<li data-i="${i}">${esc(l)}</li>`).join('');
     $('sceneLines').querySelectorAll('li[data-i]').forEach((li) => { li.onclick = () => { if (!autoOn) { li.classList.add('done'); send(li.textContent); } }; });
   }
 
