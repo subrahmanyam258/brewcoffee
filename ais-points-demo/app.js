@@ -280,6 +280,7 @@
         const key = e.role + '|' + e.text.trim(), now = Date.now();
         if (c.lastLine === key && now - (c.lastLineAt || 0) < 6000) return;
         c.lastLine = key; c.lastLineAt = now;
+        if (e.role === 'user' && c.skipOpener) { c.skipOpener = false; return; }
         if (e.role === 'user') addRow('me', e.text, '🎙 voice', 'voice');
         else { c.heardPloy = true; addRow('bot', e.text, '🔊 Ploy', 'voice'); botCount++; lastBotAt = Date.now(); }
       });
@@ -301,12 +302,25 @@
       await startMic(c);
       setConn('on', 'Live call');
       sys(st.lang === 'th' ? '🎙 ไมโครโฟนเปิดแล้ว พูดได้เลย พูดแทรกได้ตลอด' : '🎙 Microphone on. Say hello; you can cut in while Ploy talks.');
-      // Ploy opens the call (greeting or offer). Nudge with a hello if nothing has come yet.
-      await sleep(3500);
-      if (call === c && !c.heardPloy && !botCount) await ch.send(st.lang === 'th' ? 'สวัสดีค่ะ' : 'Hello');
+      // Ploy opens the call. The realtime model only speaks in answer to caller audio, so a short
+      // recorded "Hello" / "สวัสดีค่ะ" goes in as the caller's first words (the mic pauses meanwhile)
+      // and Ploy answers aloud with the opening line (the offer on an outbound call).
+      const clip = window.GREET_AUDIO && window.GREET_AUDIO[st.lang === 'th' ? 'th' : 'en'];
+      if (clip) await sendOpener(c, clip); else await ch.send(st.lang === 'th' ? 'สวัสดีค่ะ' : 'Hello');
     } catch (e) {
       if (call === c) { sys('⚠️ ' + errText(e), true); setConn('err', 'Call failed'); console.error(e); endCall(true); }
     }
+  }
+  async function sendOpener(c, b64) {
+    const sm = c.sdk.getSessionManager(), sid = c.sdk.getSessionId();
+    const bin = atob(b64), bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const toB64 = (u8) => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
+    const step = 4800; // 100 ms of 24 kHz PCM16
+    c.injecting = true; c.skipOpener = true;
+    for (let i = 0; i < bytes.length && call === c; i += step) { sm.send({ type: 'voice_audio', sessionId: sid, audio: toB64(bytes.subarray(i, i + step)) }); await sleep(100); }
+    const silence = toB64(new Uint8Array(step));
+    for (let k = 0; k < 8 && call === c; k++) { sm.send({ type: 'voice_audio', sessionId: sid, audio: silence }); await sleep(100); }
+    c.injecting = false;
   }
   function playChunk(c, b64) {
     const o = c.out; if (!o) return;
@@ -335,7 +349,7 @@
     const proc = ctx.createScriptProcessor(2048, 1, 1);
     const ratio = ctx.sampleRate / 24000;
     proc.onaudioprocess = (e) => {
-      if (call !== c || c.muted || !sm.isConnected()) return;
+      if (call !== c || c.muted || c.injecting || !sm.isConnected()) return;
       const inp = e.inputBuffer.getChannelData(0);
       // Barge-in: about 1/6 s of speech while Ploy talks stops her audio at once.
       if (c.out && c.out.srcs.length) {

@@ -40,7 +40,7 @@ if (!config.endpoint || !config.projectId || !config.apiKey.startsWith('pk_')) {
 }
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8' };
-const PUBLIC = new Set(['/index.html', '/app.js', '/scenarios.js', '/styles.css']);
+const PUBLIC = new Set(['/index.html', '/app.js', '/scenarios.js', '/greet-audio.js', '/styles.css']);
 
 createServer(async (req, res) => {
   const url = new URL(req.url || '/', 'http://localhost');
