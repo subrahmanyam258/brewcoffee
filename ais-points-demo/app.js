@@ -85,17 +85,46 @@
     }
   }
 
+  // Streaming: the platform sends each reply in pieces (messageChunk) while it is generated,
+  // then the finished message. Pieces grow one live bubble; the finished message replaces its
+  // text with the final wording and adds the agent name.
+  let live = null; // { id, row, text }
+  function onChunk(e, tk) {
+    if (tk !== token || !e || typeof e.chunk !== 'string' || !e.chunk) return;
+    if (e.messageId && seen.has(e.messageId)) return;
+    if (!live || (e.messageId && live.id && live.id !== e.messageId)) {
+      typing(false);
+      live = { id: e.messageId || null, text: '', row: addRow('bot', '', '', 'streaming') };
+    }
+    live.text += e.chunk;
+    live.row.querySelector('.bubble').textContent = live.text.replace(/^\s+/, '');
+    lastBotAt = Date.now(); scrollDown();
+  }
   function onMessage(m, tk, voice) {
     if (tk !== token || !m || m.role === 'user' || m.role === 'system') return;
     const meta = m.metadata || {};
     if (meta.activityKind === 'handoff') return;
     const text = String(m.content || '').trim();
-    if (!text || /^[\s.…,]*$/.test(text) || /^please provide a message/i.test(text)) return;
+    const streamed = live && (!live.id || !m.id || live.id === m.id) ? live : null;
+    if (!text || /^[\s.…,]*$/.test(text) || /^please provide a message/i.test(text)) {
+      if (streamed && !streamed.text.trim()) { streamed.row.remove(); live = null; }
+      return;
+    }
     if (m.id && seen.has(m.id)) return; if (m.id) seen.add(m.id);
     typing(false);
     if (meta.agentName) markAgent(meta.agentName);
-    text.split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean)
-      .forEach((part) => addRow('bot', part, meta.agentName ? label(meta.agentName) : '', voice ? 'voice' : ''));
+    const sub = meta.agentName ? label(meta.agentName) : '';
+    const parts = text.split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean);
+    if (streamed) {
+      // Final wording into the streamed bubble; extra paragraphs become their own bubbles.
+      streamed.row.classList.remove('streaming');
+      streamed.row.querySelector('.bubble').textContent = parts[0];
+      if (sub) streamed.row.insertAdjacentHTML('beforeend', `<small>${esc(sub)}</small>`);
+      parts.slice(1).forEach((part) => addRow('bot', part, sub, voice ? 'voice' : ''));
+      live = null;
+    } else {
+      parts.forEach((part) => addRow('bot', part, sub, voice ? 'voice' : ''));
+    }
     lastBotAt = Date.now(); botCount++;
   }
 
@@ -127,7 +156,7 @@
   async function startChat() {
     const tk = ++token;
     if (call) await endCall(true);
-    seen = new Set(); lastBotAt = 0; botCount = 0;
+    seen = new Set(); lastBotAt = 0; botCount = 0; live = null;
     await teardown();
     $('msgs').innerHTML = ''; $('trail').innerHTML = ''; $('agentTag').hidden = true; $('sessId').textContent = '—';
     $('input').disabled = false;
@@ -137,6 +166,7 @@
     if (tk !== token) return;
     try {
       sdk = makeSdk(AgentSDK, 'chat'); chat = sdk.chat();
+      chat.on('messageChunk', (e) => onChunk(e, tk));
       chat.on('message', (m) => onMessage(m, tk));
       chat.on('error', (e) => fail(e, tk)); sdk.on('error', (e) => fail(e, tk));
       sdk.on('sessionStart', (e) => { if (tk === token) $('sessId').textContent = e.sessionId || '—'; });

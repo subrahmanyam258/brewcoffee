@@ -85,3 +85,5 @@ button { font: inherit; cursor: pointer; }
 #trail span.cur { border-color: var(--green); color: var(--green-d); }
 .sid { margin: 0; font-size: 11px; color: var(--muted); }
 .sid code { font-size: 11px; }
+.row.streaming .bubble::after { content: '▍'; color: var(--green); animation: blink 1s steps(2) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
