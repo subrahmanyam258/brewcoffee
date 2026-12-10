@@ -437,31 +437,57 @@
     const ratio = ctx.sampleRate / 24000;
     // Noise gate. The runtime treats any caller audio that arrives after it has the caller's
     // sentence as the start of a new turn, and drops the answer still being prepared. So the mic
-    // streams only while the caller speaks: a short pre-roll, the speech, then 0.8 s of tail
-    // (enough for the model to hear the end of the sentence), and nothing while the room is quiet.
-    const GATE = 0.012, TAIL_MS = 800, preroll = [];
-    let openUntil = 0;
+    // streams only while the caller speaks: a short pre-roll, the speech, then 0.8 s of tail (the
+    // model needs that silence to hear the sentence end), and nothing while the room is quiet.
+    // The gate follows the room: the noise floor is the quietest frame of the last ~3 s (speech
+    // always has pauses), and speech must be well above it, so a fan or the browser's gain
+    // control lifting the background never holds the gate open.
+    const TAIL_MS = 800, MAX_OPEN_MS = 15000, preroll = [], recent = [];
+    let openUntil = 0, openedAt = 0, loudRun = 0;
+    const sendFrame = (f) => sm.send({ type: 'voice_audio', sessionId: sid, audio: f });
+    const setHearing = (on) => {
+      if (c.hearing === on) return; c.hearing = on;
+      if (!(c.out && c.out.srcs.length)) $('callState').textContent = on ? '🗣 Hearing you…' : CALL_STATE.listening;
+    };
+    // Mute while talking = "done, send it": finish the tail with silence so the model takes the
+    // sentence now, then send nothing until unmuted.
+    c.flushTail = () => {
+      if (Date.now() >= openUntil) return;
+      const z = btoa(String.fromCharCode.apply(null, new Uint8Array(4800)));
+      for (let k = 0; k < 9; k++) setTimeout(() => sendFrame(z), k * 100);
+      openUntil = 0; setHearing(false);
+    };
     proc.onaudioprocess = (e) => {
-      if (call !== c || c.muted || c.injecting || c.autoplay || !sm.isConnected()) { preroll.length = 0; openUntil = 0; return; }
+      if (call !== c || c.muted || c.injecting || c.autoplay || !sm.isConnected()) { preroll.length = 0; openUntil = 0; loudRun = 0; return; }
       const inp = e.inputBuffer.getChannelData(0);
       let sum = 0; for (let i = 0; i < inp.length; i++) sum += inp[i] * inp[i];
       const rms = Math.sqrt(sum / inp.length), now = Date.now();
+      recent.push(rms); if (recent.length > 36) recent.shift();
+      const floor = Math.min(...recent);
+      const openAt = Math.max(0.02, floor * 3), keepAt = Math.max(0.012, floor * 1.8);
       // Barge-in: about 1/6 s of speech while Ploy talks stops her audio at once.
       if (c.out && c.out.srcs.length) {
-        c.loud = rms > 0.04 ? (c.loud || 0) + 1 : 0;
+        c.loud = rms > Math.max(0.04, floor * 5) ? (c.loud || 0) + 1 : 0;
         if (c.loud >= 2) { c.loud = 0; flushOut(c); }
       } else c.loud = 0;
       const n = Math.floor(inp.length / ratio), out = new Int16Array(n);
       for (let i = 0; i < n; i++) { const x = inp[Math.min(inp.length - 1, Math.floor(i * ratio))]; out[i] = Math.max(-1, Math.min(1, x)) * 0x7fff; }
       const bytes = new Uint8Array(out.buffer); let bin = '';
       for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
-      const frame = btoa(bin);
-      if (rms > GATE) {
-        if (now >= openUntil) { preroll.forEach((f) => sm.send({ type: 'voice_audio', sessionId: sid, audio: f })); }
-        preroll.length = 0; openUntil = now + TAIL_MS;
+      const frame = btoa(bin), open = now < openUntil;
+      if (open) {
+        // Speech frames go as they are; quiet frames in the tail go as true silence, so the
+        // model's end-of-speech detector is never kept waiting by room noise.
+        if (rms > keepAt && now - openedAt < MAX_OPEN_MS) { openUntil = now + TAIL_MS; sendFrame(frame); }
+        else sendFrame(btoa(String.fromCharCode.apply(null, new Uint8Array(bytes.length))));
+        return;
       }
-      if (now < openUntil) sm.send({ type: 'voice_audio', sessionId: sid, audio: frame });
-      else { preroll.push(frame); if (preroll.length > 4) preroll.shift(); }
+      setHearing(false);
+      loudRun = rms > openAt ? loudRun + 1 : 0;
+      if (loudRun >= 2) { // two loud frames in a row: speech, not a click
+        preroll.forEach(sendFrame); preroll.length = 0; sendFrame(frame);
+        openedAt = now; openUntil = now + TAIL_MS; loudRun = 0; setHearing(true);
+      } else { preroll.push(frame); if (preroll.length > 6) preroll.shift(); }
     };
     src.connect(proc); proc.connect(ctx.destination);
     c.mic = { stream, ctx, proc, src };
@@ -489,6 +515,7 @@
   $('callMute').onclick = () => {
     if (!call || !call.voice) return;
     call.muted = !call.muted;
+    if (call.muted && call.flushTail) call.flushTail(); // muting mid-sentence sends it now
     try { call.muted ? call.voice.mute() : call.voice.unmute(); } catch { /* ignore */ }
     $('callMute').textContent = call.muted ? 'Unmute' : 'Mute';
   };
