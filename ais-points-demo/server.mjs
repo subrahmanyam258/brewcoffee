@@ -51,6 +51,15 @@ createServer(async (req, res) => {
     res.end(`window.DEMO_CONFIG = ${JSON.stringify(config)};\n`);
     return;
   }
+  // Recorded caller lines for autoplay on a live call: /voice/<scene>-<lang>-<n>.pcm only.
+  if (/^\/voice\/[a-z]+-(en|th)-\d{1,2}\.pcm$/.test(path)) {
+    try {
+      const data = await readFile(join(HERE, path));
+      res.writeHead(200, { 'content-type': 'application/octet-stream', 'cache-control': 'public, max-age=3600' });
+      res.end(data);
+    } catch { res.writeHead(404).end('Not found'); }
+    return;
+  }
   if (!PUBLIC.has(path)) { res.writeHead(404).end('Not found'); return; }
   try {
     const data = await readFile(join(HERE, path));

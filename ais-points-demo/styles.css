@@ -87,3 +87,5 @@ button { font: inherit; cursor: pointer; }
 .sid code { font-size: 11px; }
 .row.streaming .bubble::after { content: '▍'; color: var(--green); animation: blink 1s steps(2) infinite; }
 @keyframes blink { 50% { opacity: 0; } }
+
+.lines li .beat { display: block; margin-top: 3px; font-size: 11.5px; color: var(--muted, #7a8194); font-style: italic; }

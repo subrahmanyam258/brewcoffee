@@ -39,21 +39,35 @@
     document.querySelectorAll(`.seg button[data-k="${k}"]`).forEach((x) => x.classList.toggle('on', x.dataset.v === v));
   }
   function attrs() {
-    return { call_direction: st.dir, call_language: st.lang, voice_multilingual: st.multi };
+    const a = { call_direction: st.dir, call_language: st.lang, voice_multilingual: st.multi };
+    // A scene can switch the campaign finder on for its own session (off by default).
+    if (st.scene && st.scene.finder) a.use_campaign_finder = 'true';
+    return a;
   }
 
   // ── scripts ────────────────────────────────────────────────────────────
   SCEN.forEach((s, i) => { const o = document.createElement('option'); o.value = i; o.textContent = `${i + 1}. ${s.title.en}`; $('scene').appendChild(o); });
-  $('scene').onchange = () => { st.scene = SCEN[+$('scene').value]; renderScene(); };
+  $('scene').onchange = () => {
+    const was = !!(st.scene && st.scene.finder); st.scene = SCEN[+$('scene').value]; renderScene();
+    if (!call && was !== !!st.scene.finder) startChat(); // the finder setting belongs to the session
+  };
   function renderScene() {
     const s = st.scene; if (!s) return;
     const th = st.lang === 'th';
     $('sceneNote').textContent = s.note[th ? 'th' : 'en'];
     $('sceneTags').innerHTML = s.tags.map((t) => `<span>${esc(t)}</span>`).join('');
     const lines = s.lines[th ? 'th' : 'en'];
-    $('sceneDir').textContent = s.dir === 'outbound' ? '📤 Outbound: Ploy opens with the PLAY PREMIUM offer' : '📥 Inbound: Ploy greets and asks how she can help';
-    $('sceneLines').innerHTML = lines.map((l, i) => `<li data-i="${i}">${esc(l)}</li>`).join('');
-    $('sceneLines').querySelectorAll('li[data-i]').forEach((li) => { li.onclick = () => { if (!autoOn) { li.classList.add('done'); send(li.textContent); } }; });
+    $('sceneDir').textContent = (s.dir === 'outbound' ? '📤 Outbound: Ploy opens with the PLAY PREMIUM offer' : '📥 Inbound: Ploy greets and asks how she can help')
+      + (s.finder ? ' · 🔎 campaign finder on for this scene' : '');
+    const beats = s.beats && s.beats[th ? 'th' : 'en'];
+    $('sceneLines').innerHTML = lines.map((l, i) => `<li data-i="${i}">${esc(l)}${beats && beats[i] ? `<small class="beat">${esc(beats[i])}</small>` : ''}</li>`).join('');
+    $('sceneLines').querySelectorAll('li[data-i]').forEach((li) => {
+      li.onclick = () => {
+        if (autoOn) return;
+        const i = +li.dataset.i; li.classList.add('done');
+        if (call && call.voice) speakLine(s, i); else send(lines[i]);
+      };
+    });
   }
 
   // ── messages ───────────────────────────────────────────────────────────
@@ -208,18 +222,21 @@
   $('btnAuto').onclick = async () => {
     if (autoOn) { autoOn = false; $('btnAuto').textContent = '▶ Autoplay'; return; }
     const s = st.scene; if (!s) return;
+    if (call && call.voice) return voiceAutoplay(s);
     autoOn = true; $('btnAuto').textContent = '■ Stop';
     setPick('dir', s.dir); renderScene();
     await startChat();
     const tk = token;
     await waitForReply(25000, 0);
     const items = [...$('sceneLines').querySelectorAll('li[data-i]')];
+    const lines = s.lines[st.lang === 'th' ? 'th' : 'en'];
     for (const li of items) {
       if (!autoOn || tk !== token) break;
+      const text = lines[+li.dataset.i];
       li.classList.add('now'); await sleep(900);
       const before = botCount;
-      addRow('me', li.textContent); typing(true);
-      try { await chat.send(li.textContent); } catch (e) { fail(e); break; }
+      addRow('me', text); typing(true);
+      try { await chat.send(text); } catch (e) { fail(e); break; }
       li.classList.remove('now'); li.classList.add('done');
       await waitForReply(45000, before);
     }
@@ -261,7 +278,7 @@
     sys(`📞 Live call (realtime voice) · ${st.dir} · starts in ${st.lang === 'th' ? 'Thai' : 'English'} · multilingual ${st.multi === 'true' ? 'on' : 'off'}`);
     $('callBar').hidden = false; $('callState').textContent = 'Connecting…'; $('input').disabled = true;
     $('btnCall').classList.add('on'); $('btnCall').textContent = '📵 Hang up';
-    const c = (call = { muted: false, partial: null, out: outCtx ? { ac: outCtx, next: 0, srcs: [] } : null });
+    const c = (call = { muted: false, partial: null, finder: !!(st.scene && st.scene.finder), out: outCtx ? { ac: outCtx, next: 0, srcs: [] } : null });
     try {
       const AgentSDK = await loadSdk();
       c.sdk = makeSdk(AgentSDK, 'call');
@@ -281,8 +298,9 @@
         if (c.lastLine === key && now - (c.lastLineAt || 0) < 6000) return;
         c.lastLine = key; c.lastLineAt = now;
         if (e.role === 'user' && c.skipOpener) { c.skipOpener = false; return; }
+        if (e.role === 'user' && c.skipUser > 0) { c.skipUser--; return; } // a recorded caller line, already shown
         if (e.role === 'user') addRow('me', e.text, '🎙 voice', 'voice');
-        else { c.heardPloy = true; addRow('bot', e.text, '🔊 Ploy', 'voice'); botCount++; lastBotAt = Date.now(); }
+        else { c.heardPloy = true; c.ployFinals = (c.ployFinals || 0) + 1; c.lastVoiceAt = Date.now(); addRow('bot', e.text, '🔊 Ploy', 'voice'); botCount++; lastBotAt = Date.now(); }
       });
       // Agent name and any text-only replies arrive on the chat stream of the same session.
       const ch = c.sdk.chat();
@@ -296,7 +314,9 @@
       if (c.out) {
         try { const pl = v.realtimePlayer; v.realtimePlayer = null; if (pl && pl.destroy) pl.destroy(); } catch { /* ignore */ }
         c.offMsg = c.sdk.getSessionManager().on('message', (msg) => {
-          if (call === c && msg && msg.type === 'voice_realtime_audio' && msg.audio) playChunk(c, msg.audio);
+          if (call !== c || !msg) return;
+          if (msg.type === 'voice_realtime_audio' && msg.audio) { c.lastVoiceAt = Date.now(); playChunk(c, msg.audio); }
+          else if (msg.type === 'voice_realtime_transcript') c.lastVoiceAt = Date.now();
         });
       }
       await startMic(c);
@@ -311,6 +331,72 @@
       if (call === c) { sys('⚠️ ' + errText(e), true); setConn('err', 'Call failed'); console.error(e); endCall(true); }
     }
   }
+  // ── autoplay on a live call ───────────────────────────────────────────
+  // Each script line has a recorded caller clip (/voice/<scene>-<lang>-<n>.pcm, 24 kHz PCM16).
+  // The page plays it on the speakers, so the room hears the caller, and streams it to Ploy as
+  // the caller's voice; the room microphone is held silent meanwhile.
+  const clipCache = new Map();
+  async function fetchClip(id, lang, i) {
+    const k = `${id}-${lang}-${i}`;
+    if (!clipCache.has(k)) clipCache.set(k, fetch(`/voice/${k}.pcm`).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null));
+    return clipCache.get(k);
+  }
+  function playLocal(c, bytes) {
+    const o = c.out; if (!o) return;
+    const n = bytes.length >> 1, dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), f = new Float32Array(n);
+    for (let i = 0; i < n; i++) f[i] = dv.getInt16(2 * i, true) / 32768;
+    const buf = o.ac.createBuffer(1, n, 24000); buf.getChannelData(0).set(f);
+    const src = o.ac.createBufferSource(); src.buffer = buf; src.connect(o.ac.destination); src.start();
+  }
+  async function speakAsCaller(c, ab) {
+    const sm = c.sdk.getSessionManager(), sid = c.sdk.getSessionId(), bytes = new Uint8Array(ab);
+    const toB64 = (u8) => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
+    flushOut(c); playLocal(c, bytes);
+    c.injecting = true;
+    for (let i = 0; i < bytes.length && call === c; i += 4800) { sm.send({ type: 'voice_audio', sessionId: sid, audio: toB64(bytes.subarray(i, i + 4800)) }); await sleep(100); }
+    const silence = toB64(new Uint8Array(4800));
+    for (let k = 0; k < 8 && call === c; k++) { sm.send({ type: 'voice_audio', sessionId: sid, audio: silence }); await sleep(100); }
+    c.injecting = false;
+  }
+  async function waitVoiceReply(c, before, max = 50000) {
+    const t0 = Date.now();
+    while (call === c && Date.now() - t0 < max) {
+      const playing = c.out && c.out.srcs.length;
+      if ((c.ployFinals || 0) > before && !playing && Date.now() - (c.lastVoiceAt || 0) > 2500) return true;
+      await sleep(250);
+    }
+    return false;
+  }
+  async function speakLine(s, i) {
+    const c = call, lang = st.lang === 'th' ? 'th' : 'en', text = s.lines[lang][i];
+    const ab = await fetchClip(s.id, lang, i);
+    if (!ab) return sys('⚠️ No recorded clip for this line; say it yourself.', true);
+    addRow('me', text, '🎙 caller · recorded', 'voice'); c.skipUser = (c.skipUser || 0) + 1;
+    await speakAsCaller(c, ab);
+  }
+  async function voiceAutoplay(s) {
+    const lang = st.lang === 'th' ? 'th' : 'en';
+    if (s.dir !== st.dir || !!s.finder !== !!call.finder) {
+      // The scene needs another direction (or the finder): start a fresh call for it.
+      setPick('dir', s.dir); renderScene();
+      await endCall(true); await startCall();
+      if (!call || !call.voice) return;
+    }
+    const c = call; autoOn = true; c.autoplay = true; $('btnAuto').textContent = '■ Stop';
+    s.lines[lang].forEach((_, i) => fetchClip(s.id, lang, i)); // warm the cache
+    await waitVoiceReply(c, 0, 30000); // let Ploy finish her opening line
+    const items = [...$('sceneLines').querySelectorAll('li[data-i]')];
+    for (const li of items) {
+      if (!autoOn || call !== c) break;
+      li.classList.add('now'); await sleep(700);
+      const before = c.ployFinals || 0;
+      await speakLine(s, +li.dataset.i);
+      li.classList.remove('now'); li.classList.add('done');
+      await waitVoiceReply(c, before);
+    }
+    autoOn = false; if (call === c) c.autoplay = false; $('btnAuto').textContent = '▶ Autoplay';
+  }
+
   async function sendOpener(c, b64) {
     const sm = c.sdk.getSessionManager(), sid = c.sdk.getSessionId();
     const bin = atob(b64), bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
@@ -350,7 +436,7 @@
     const ratio = ctx.sampleRate / 24000;
     proc.onaudioprocess = (e) => {
       if (call !== c || c.muted || c.injecting || !sm.isConnected()) return;
-      const inp = e.inputBuffer.getChannelData(0);
+      const inp = c.autoplay ? new Float32Array(e.inputBuffer.length) : e.inputBuffer.getChannelData(0);
       // Barge-in: about 1/6 s of speech while Ploy talks stops her audio at once.
       if (c.out && c.out.srcs.length) {
         let sum = 0; for (let i = 0; i < inp.length; i++) sum += inp[i] * inp[i];
