@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AIS Points · Ploy · Live demo</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand"><span class="dot"></span><div><b>AIS Points Loyalty</b><small>Ploy · multi-agent concierge · live on Kore.ai Agent Platform</small></div></div>
+    <div class="controls">
+      <label class="seg" title="CALL_DIRECTION for this session"><span>Direction</span>
+        <button data-k="dir" data-v="inbound" class="on">Inbound</button><button data-k="dir" data-v="outbound">Outbound</button></label>
+      <label class="seg" title="CALL_LANGUAGE: the language the conversation starts in"><span>Start language</span>
+        <button data-k="lang" data-v="en" class="on">English</button><button data-k="lang" data-v="th">ไทย</button></label>
+      <label class="seg" title="VOICE_MULTILINGUAL: on voice, may Ploy follow the caller into the other language?"><span>Voice multilingual</span>
+        <button data-k="multi" data-v="false" class="on">Off</button><button data-k="multi" data-v="true">On</button></label>
+    </div>
+  </header>
+
+  <main class="stage">
+    <section class="chat" aria-label="Chat with Ploy">
+      <div class="chat-head">
+        <div class="avatar">P</div>
+        <div class="who"><b>Ploy</b><small id="conn">Not connected</small></div>
+        <span class="agent" id="agentTag" hidden></span>
+        <div class="actions">
+          <button id="btnStart" class="btn">↻ New chat</button>
+          <div class="call-wrap">
+            <button id="btnCall" class="btn call">📞 Call Ploy</button>
+            <div class="menu" id="callMenu" hidden>
+              <button data-mode="browser"><b>Browser call · pipeline</b><small>STT → LLM → TTS in this tab. Uses the direction and languages picked above.</small></button>
+              <button data-mode="phone"><b>Phone line · pipeline voice channel</b><small>Opens the AIS Points Voice soft phone. Uses the project's config variables in Studio.</small></button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="msgs" id="msgs"></div>
+      <div class="call-bar" id="callBar" hidden>
+        <span class="pulse"></span><span id="callState">Connecting…</span>
+        <button id="callMute" class="btn sm">Mute</button><button id="callEnd" class="btn sm danger">Hang up</button>
+      </div>
+      <form class="composer" id="composer">
+        <input id="input" autocomplete="off" placeholder="Type a message…">
+        <button class="btn primary" type="submit">Send</button>
+      </form>
+    </section>
+
+    <aside class="script" aria-label="Demo scripts">
+      <div class="script-head">
+        <b>Demo scripts</b>
+        <button id="btnAuto" class="btn primary sm">▶ Autoplay</button>
+      </div>
+      <select id="scene"></select>
+      <p class="note" id="sceneNote"></p>
+      <div class="tags" id="sceneTags"></div>
+      <ol class="lines" id="sceneLines"></ol>
+      <p class="hint">Click a line to send it. Autoplay starts a fresh chat with the scene's direction and sends each line after Ploy answers.</p>
+      <div class="trail"><b>Agents in this chat</b><div id="trail"></div></div>
+      <p class="sid">Session <code id="sessId">—</code></p>
+    </aside>
+  </main>
+
+  <script src="/config.js"></script>
+  <script src="/scenarios.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>

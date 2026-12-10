@@ -1,0 +1,8 @@
+{
+  "_note": "Public values only. SDK_PUBLIC_KEY is a public (pk_) key limited to this site's origins. Never put a secret key here.",
+  "ENDPOINT": "https://agents-staging.kore.ai",
+  "PROJECT_ID": "01a25f8e-6c9f-7c59-aa4d-a6407ae371d9",
+  "SDK_PUBLIC_KEY": "pk_73c50a269fb99c72bc3b6631dbdb43e918dbe9343f17fc63",
+  "CHANNEL_ID": "01a25fe5-f373-7152-bf74-7bf1d99e2f96",
+  "PHONE_SHARE_URL": ""
+}

@@ -1,0 +1,9 @@
+{
+  "name": "ais-points-demo",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "AIS Points Loyalty demo: live chat with Ploy, scripts with autoplay, pipeline voice call",
+  "scripts": { "start": "node server.mjs" },
+  "engines": { "node": ">=18" }
+}
