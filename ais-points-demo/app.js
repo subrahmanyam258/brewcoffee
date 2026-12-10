@@ -217,52 +217,122 @@
   }
 
   const CALL_STATE = { idle: 'Idle', connecting: 'Connecting…', ready: '🎙 Listening', listening: '🎙 Listening', processing: '… Thinking', speaking: '🔊 Ploy is speaking', error: 'Error' };
+  // Live browser call on the realtime voice model (GPT Realtime 2, set on the SDK channel).
+  // The page plays Ploy's audio with its own player (created inside the click so the browser
+  // lets it play) and streams the microphone as 24 kHz PCM16; the caller can cut in at any time.
   async function startCall() {
+    if (call) return;
+    let outCtx = null;
+    try { outCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 24000 }); outCtx.resume(); } catch { outCtx = null; }
     autoOn = false; const tk = ++token;
     await teardown();
     seen = new Set(); botCount = 0;
     $('msgs').innerHTML = ''; $('trail').innerHTML = ''; $('agentTag').hidden = true;
-    sys(`📞 Browser call (pipeline) · ${st.dir} · starts in ${st.lang === 'th' ? 'Thai' : 'English'} · multilingual ${st.multi === 'true' ? 'on' : 'off'}`);
+    sys(`📞 Live call (realtime voice) · ${st.dir} · starts in ${st.lang === 'th' ? 'Thai' : 'English'} · multilingual ${st.multi === 'true' ? 'on' : 'off'}`);
     $('callBar').hidden = false; $('callState').textContent = 'Connecting…'; $('input').disabled = true;
     $('btnCall').classList.add('on'); $('btnCall').textContent = '📵 Hang up';
-    const c = (call = { muted: false, partial: null });
+    const c = (call = { muted: false, partial: null, out: outCtx ? { ac: outCtx, next: 0, srcs: [] } : null });
     try {
       const AgentSDK = await loadSdk();
       c.sdk = makeSdk(AgentSDK, 'call');
       c.sdk.on('sessionStart', (e) => { $('sessId').textContent = e.sessionId || '—'; });
       c.sdk.on('error', (e) => { if (call === c) sys('⚠️ ' + errText(e), true); });
       c.sdk.on('sessionEnd', () => { if (call === c) endCall(true); });
-      const ch = c.sdk.chat();
-      ch.on('message', (m) => { if (call === c) onMessage(m, tk, true); });
       await c.sdk.connect();
       if (call !== c) return;
       const v = (c.voice = c.sdk.voice());
       v.on('stateChange', (e) => { if (call === c) { $('callState').textContent = CALL_STATE[e.state] || e.state; setConn(e.state === 'error' ? 'err' : 'on', 'Live call'); } });
-      v.on('transcription', (e) => {
-        if (call !== c || !e || !e.text) return;
-        if (!c.partial) c.partial = addRow('me', e.text, '🎙 hearing…', 'voice');
-        else c.partial.querySelector('.bubble').textContent = e.text;
-      });
-      v.on('transcriptionFinal', (e) => {
-        if (call !== c || !e || !e.text) return;
-        if (c.partial) { c.partial.remove(); c.partial = null; }
-        addRow('me', e.text, '🎙 voice', 'voice');
-      });
-      v.on('bargeIn', () => { if (call === c) sys('🎙 Barge-in'); });
+      v.on('bargeIn', () => { if (call === c) { flushOut(c); sys('🎙 Barge-in'); } });
       v.on('micPermissionDenied', () => { if (call === c) { sys('Microphone permission was denied. Allow the mic and try again.', true); endCall(true); } });
       v.on('error', (e) => { if (call === c) sys('⚠️ ' + errText(e && e.error ? e.error : e), true); });
+      v.on('realtimeTranscript', (e) => {
+        if (call !== c || !e || !e.isFinal || !e.text) return;
+        const key = e.role + '|' + e.text.trim(), now = Date.now();
+        if (c.lastLine === key && now - (c.lastLineAt || 0) < 6000) return;
+        c.lastLine = key; c.lastLineAt = now;
+        if (e.role === 'user') addRow('me', e.text, '🎙 voice', 'voice');
+        else { c.heardPloy = true; addRow('bot', e.text, '🔊 Ploy', 'voice'); botCount++; lastBotAt = Date.now(); }
+      });
+      // Agent name and any text-only replies arrive on the chat stream of the same session.
+      const ch = c.sdk.chat();
+      ch.on('message', (m) => {
+        if (call !== c || !m || m.role === 'user') return;
+        const a = m.metadata && m.metadata.agentName; if (a) markAgent(a);
+        if (!c.heardPloy) onMessage(m, tk, true);
+      });
       await v.start();
       if (call !== c) return;
+      if (c.out) {
+        try { const pl = v.realtimePlayer; v.realtimePlayer = null; if (pl && pl.destroy) pl.destroy(); } catch { /* ignore */ }
+        c.offMsg = c.sdk.getSessionManager().on('message', (msg) => {
+          if (call === c && msg && msg.type === 'voice_realtime_audio' && msg.audio) playChunk(c, msg.audio);
+        });
+      }
+      await startMic(c);
       setConn('on', 'Live call');
-      sys('🎙 Microphone on. Ploy speaks first; you can cut in while she talks.');
-      await sleep(4000);
-      if (call === c && !botCount) await ch.send(st.lang === 'th' ? 'สวัสดีค่ะ' : 'Hi');
+      sys(st.lang === 'th' ? '🎙 ไมโครโฟนเปิดแล้ว พูดได้เลย พูดแทรกได้ตลอด' : '🎙 Microphone on. Say hello; you can cut in while Ploy talks.');
+      // Ploy opens the call (greeting or offer). Nudge with a hello if nothing has come yet.
+      await sleep(3500);
+      if (call === c && !c.heardPloy && !botCount) await ch.send(st.lang === 'th' ? 'สวัสดีค่ะ' : 'Hello');
     } catch (e) {
       if (call === c) { sys('⚠️ ' + errText(e), true); setConn('err', 'Call failed'); console.error(e); endCall(true); }
     }
   }
+  function playChunk(c, b64) {
+    const o = c.out; if (!o) return;
+    try {
+      if (o.ac.state !== 'running') o.ac.resume();
+      const bin = atob(b64), n = bin.length >> 1, f = new Float32Array(n);
+      for (let i = 0; i < n; i++) { let x = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8); if (x >= 0x8000) x -= 0x10000; f[i] = x / 32768; }
+      const buf = o.ac.createBuffer(1, n, 24000); buf.getChannelData(0).set(f);
+      const src = o.ac.createBufferSource(); src.buffer = buf; src.connect(o.ac.destination);
+      const at = Math.max(o.ac.currentTime + 0.02, o.next); src.start(at); o.next = at + buf.duration;
+      o.srcs.push(src);
+      src.onended = () => { o.srcs = o.srcs.filter((x) => x !== src); if (!o.srcs.length && call === c) $('callState').textContent = CALL_STATE.listening; };
+      $('callState').textContent = CALL_STATE.speaking;
+    } catch (e) { console.warn('play chunk failed', e); }
+  }
+  function flushOut(c) {
+    const o = c.out; if (!o || !o.srcs.length) return;
+    o.srcs.forEach((x) => { try { x.stop(); } catch { /* ignore */ } }); o.srcs = []; o.next = 0;
+  }
+  async function startMic(c) {
+    const sm = c.sdk.getSessionManager(), sid = c.sdk.getSessionId();
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+    if (call !== c) { stream.getTracks().forEach((t) => t.stop()); return; }
+    let ctx; try { ctx = new AudioContext({ sampleRate: 24000 }); } catch { ctx = new AudioContext(); }
+    const src = ctx.createMediaStreamSource(stream);
+    const proc = ctx.createScriptProcessor(2048, 1, 1);
+    const ratio = ctx.sampleRate / 24000;
+    proc.onaudioprocess = (e) => {
+      if (call !== c || c.muted || !sm.isConnected()) return;
+      const inp = e.inputBuffer.getChannelData(0);
+      // Barge-in: about 1/6 s of speech while Ploy talks stops her audio at once.
+      if (c.out && c.out.srcs.length) {
+        let sum = 0; for (let i = 0; i < inp.length; i++) sum += inp[i] * inp[i];
+        c.loud = Math.sqrt(sum / inp.length) > 0.04 ? (c.loud || 0) + 1 : 0;
+        if (c.loud >= 2) { c.loud = 0; flushOut(c); }
+      } else c.loud = 0;
+      const n = Math.floor(inp.length / ratio), out = new Int16Array(n);
+      for (let i = 0; i < n; i++) { const x = inp[Math.min(inp.length - 1, Math.floor(i * ratio))]; out[i] = Math.max(-1, Math.min(1, x)) * 0x7fff; }
+      const bytes = new Uint8Array(out.buffer); let bin = '';
+      for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+      sm.send({ type: 'voice_audio', sessionId: sid, audio: btoa(bin) });
+    };
+    src.connect(proc); proc.connect(ctx.destination);
+    c.mic = { stream, ctx, proc, src };
+  }
+  function stopMic(c) {
+    const m = c && c.mic; if (!m) return; c.mic = null;
+    try { m.proc.disconnect(); m.src.disconnect(); } catch { /* ignore */ }
+    try { m.stream.getTracks().forEach((t) => t.stop()); } catch { /* ignore */ }
+    try { m.ctx.close(); } catch { /* ignore */ }
+  }
   async function endCall(quiet) {
     const c = call; call = null; if (!c) return;
+    stopMic(c);
+    try { c.offMsg && c.offMsg(); } catch { /* ignore */ }
+    if (c.out) { flushOut(c); try { c.out.ac.close(); } catch { /* ignore */ } }
     try { await c.voice?.stop(); } catch { /* ignore */ }
     try { await c.sdk?.endSession?.(); } catch { /* ignore */ }
     try { c.sdk?.disconnect?.(); } catch { /* ignore */ }
