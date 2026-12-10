@@ -334,7 +334,8 @@
   // ── autoplay on a live call ───────────────────────────────────────────
   // Each script line has a recorded caller clip (/voice/<scene>-<lang>-<n>.pcm, 24 kHz PCM16).
   // The page plays it on the speakers, so the room hears the caller, and streams it to Ploy as
-  // the caller's voice; the room microphone is held silent meanwhile.
+  // the caller's voice, then 0.8 s of silence so the model hears the sentence end. The room
+  // microphone sends nothing during autoplay, so no stray audio cancels Ploy's answer.
   const clipCache = new Map();
   async function fetchClip(id, lang, i) {
     const k = `${id}-${lang}-${i}`;
@@ -355,7 +356,7 @@
     c.injecting = true;
     for (let i = 0; i < bytes.length && call === c; i += 4800) { sm.send({ type: 'voice_audio', sessionId: sid, audio: toB64(bytes.subarray(i, i + 4800)) }); await sleep(100); }
     const silence = toB64(new Uint8Array(4800));
-    for (let k = 0; k < 8 && call === c; k++) { sm.send({ type: 'voice_audio', sessionId: sid, audio: silence }); await sleep(100); }
+    for (let k = 0; k < 9 && call === c; k++) { sm.send({ type: 'voice_audio', sessionId: sid, audio: silence }); await sleep(100); }
     c.injecting = false;
   }
   async function waitVoiceReply(c, before, max = 50000) {
@@ -405,7 +406,7 @@
     c.injecting = true; c.skipOpener = true;
     for (let i = 0; i < bytes.length && call === c; i += step) { sm.send({ type: 'voice_audio', sessionId: sid, audio: toB64(bytes.subarray(i, i + step)) }); await sleep(100); }
     const silence = toB64(new Uint8Array(step));
-    for (let k = 0; k < 8 && call === c; k++) { sm.send({ type: 'voice_audio', sessionId: sid, audio: silence }); await sleep(100); }
+    for (let k = 0; k < 9 && call === c; k++) { sm.send({ type: 'voice_audio', sessionId: sid, audio: silence }); await sleep(100); }
     c.injecting = false;
   }
   function playChunk(c, b64) {
@@ -434,20 +435,33 @@
     const src = ctx.createMediaStreamSource(stream);
     const proc = ctx.createScriptProcessor(2048, 1, 1);
     const ratio = ctx.sampleRate / 24000;
+    // Noise gate. The runtime treats any caller audio that arrives after it has the caller's
+    // sentence as the start of a new turn, and drops the answer still being prepared. So the mic
+    // streams only while the caller speaks: a short pre-roll, the speech, then 0.8 s of tail
+    // (enough for the model to hear the end of the sentence), and nothing while the room is quiet.
+    const GATE = 0.012, TAIL_MS = 800, preroll = [];
+    let openUntil = 0;
     proc.onaudioprocess = (e) => {
-      if (call !== c || c.muted || c.injecting || !sm.isConnected()) return;
-      const inp = c.autoplay ? new Float32Array(e.inputBuffer.length) : e.inputBuffer.getChannelData(0);
+      if (call !== c || c.muted || c.injecting || c.autoplay || !sm.isConnected()) { preroll.length = 0; openUntil = 0; return; }
+      const inp = e.inputBuffer.getChannelData(0);
+      let sum = 0; for (let i = 0; i < inp.length; i++) sum += inp[i] * inp[i];
+      const rms = Math.sqrt(sum / inp.length), now = Date.now();
       // Barge-in: about 1/6 s of speech while Ploy talks stops her audio at once.
       if (c.out && c.out.srcs.length) {
-        let sum = 0; for (let i = 0; i < inp.length; i++) sum += inp[i] * inp[i];
-        c.loud = Math.sqrt(sum / inp.length) > 0.04 ? (c.loud || 0) + 1 : 0;
+        c.loud = rms > 0.04 ? (c.loud || 0) + 1 : 0;
         if (c.loud >= 2) { c.loud = 0; flushOut(c); }
       } else c.loud = 0;
       const n = Math.floor(inp.length / ratio), out = new Int16Array(n);
       for (let i = 0; i < n; i++) { const x = inp[Math.min(inp.length - 1, Math.floor(i * ratio))]; out[i] = Math.max(-1, Math.min(1, x)) * 0x7fff; }
       const bytes = new Uint8Array(out.buffer); let bin = '';
       for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
-      sm.send({ type: 'voice_audio', sessionId: sid, audio: btoa(bin) });
+      const frame = btoa(bin);
+      if (rms > GATE) {
+        if (now >= openUntil) { preroll.forEach((f) => sm.send({ type: 'voice_audio', sessionId: sid, audio: f })); }
+        preroll.length = 0; openUntil = now + TAIL_MS;
+      }
+      if (now < openUntil) sm.send({ type: 'voice_audio', sessionId: sid, audio: frame });
+      else { preroll.push(frame); if (preroll.length > 4) preroll.shift(); }
     };
     src.connect(proc); proc.connect(ctx.destination);
     c.mic = { stream, ctx, proc, src };

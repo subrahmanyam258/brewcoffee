@@ -93,10 +93,10 @@ window.SCENARIOS = [
   {
     id: 'catalog', dir: 'inbound', tags: ['Catalog', 'Points check', 'Multi-intent'],
     title: { en: 'Rewards with a points check', th: 'ของรางวัล พร้อมเช็กคะแนน' },
-    note: { en: 'A collectible, a "do I have enough?" check against the real balance, then a phone deal and a points question in one message.', th: 'ของสะสม เช็กว่าคะแนนพอไหมจากยอดจริง แล้วถามส่วนลดมือถือกับวิธีสะสมคะแนนในข้อความเดียว' },
+    note: { en: 'A collectible, a "do I have enough?" check against the real balance, then a movie deal and a points question in one message.', th: 'ของสะสม เช็กว่าคะแนนพอไหมจากยอดจริง แล้วถามส่วนลดตั๋วหนังกับวิธีสะสมคะแนนในข้อความเดียว' },
     lines: {
-      en: ['Do you have any Kumamon items?', 'Do I have enough points for the plush doll?', 'Any discount on a Samsung phone? And how do I earn more points?'],
-      th: ['มีของคุมะมงไหมคะ', 'คะแนนพอแลกตุ๊กตาไหมคะ', 'มีส่วนลดมือถือ Samsung ไหมคะ แล้วสะสมคะแนนเพิ่มยังไงคะ'],
+      en: ['Do you have any Kumamon items?', 'Do I have enough points for the plush doll?', 'Any movie ticket discounts? And how do I earn more points?'],
+      th: ['มีของคุมะมงไหมคะ', 'คะแนนพอแลกตุ๊กตาไหมคะ', 'มีส่วนลดตั๋วหนังไหมคะ แล้วสะสมคะแนนเพิ่มยังไงคะ'],
     },
   },
 ];
