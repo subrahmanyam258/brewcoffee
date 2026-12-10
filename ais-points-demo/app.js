@@ -111,7 +111,9 @@
     return sdkReady;
   }
   function makeSdk(AgentSDK, kind) {
-    const opts = { endpoint: cfg.endpoint, projectId: cfg.projectId, apiKey: cfg.apiKey, userContext: { userId: `ais-points-${kind}-${Date.now()}`, customAttributes: attrs() } };
+    // sessionMetadata becomes _metadata in the agents (the concierge reads _metadata.call_direction,
+    // _metadata.call_language and _metadata.voice_multilingual before the config variables).
+    const opts = { endpoint: cfg.endpoint, projectId: cfg.projectId, apiKey: cfg.apiKey, sessionMetadata: attrs(), userContext: { userId: `ais-points-${kind}-${Date.now()}`, customAttributes: attrs() } };
     if (cfg.channelId) opts.channelId = cfg.channelId;
     return new AgentSDK(opts);
   }
