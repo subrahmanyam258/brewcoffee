@@ -86,8 +86,8 @@ window.SCENARIOS = [
     title: { en: 'A full data redemption', th: 'แลกเน็ตจนจบ' },
     note: { en: 'From "I want data" to the new balance, worked out exactly.', th: 'ตั้งแต่ "อยากแลกเน็ต" จนได้ยอดคะแนนคงเหลือที่ถูกต้อง' },
     lines: {
-      en: ['I want to redeem data', '15GB, my own number', 'Go ahead', '205 781'],
-      th: ['อยากแลกเน็ตค่ะ', 'เอา 15GB ค่ะ เบอร์ตัวเอง', 'แลกเลยค่ะ', '205 781'],
+      en: ['I want to redeem data', '15GB, my own number', '205 781'],
+      th: ['อยากแลกเน็ตค่ะ', 'เอา 15GB ค่ะ เบอร์ตัวเอง', '205 781'],
     },
   },
   {
